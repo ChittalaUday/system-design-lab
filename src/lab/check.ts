@@ -5,6 +5,8 @@ import { Run, type Cfg, type Lab } from './kit.ts'
 import { lint, type Scene } from '../scene/types.ts'
 import { BOOKS } from '../lib/books.ts'
 import { CHAPTERS } from '../lib/curriculum.ts'
+/** The limits suit a laptop. GitHub's shared machines measured almost four times slower. */
+const SLOW = process.env.CI ? 4 : 1
 
 // Every chapter, held to the same promises. Run some with: CH=caching,cdn pnpm labs
 // labs.0-5.test.ts each take a sixth of the chapters, so they run side by side.
@@ -53,14 +55,16 @@ for (const slug of slugs) {
         for (let k = 0; k < (mv[0] === 'wait' ? mv[1] : 1); k++) { r.move(mv[0] === 'wait' ? ['wait', 1] : mv); if (k % 7 === 0) look(r, `${name}`); mark() }
       }
       look(r, `${name} end`)
+      const met = new Set(), once = (v: unknown): boolean => typeof v !== 'object' || v === null || (!met.has(v) && !!met.add(v) && Object.values(v).every(once))
+      for (const f of r.frames) { met.clear(); assert.ok(once(f.s), `${name}: the state holds the same object in two places`) }
       assert.ok(seen.every(Boolean), `${name}: "Show me" doesn't finish: ${m.tasks.filter((_, i) => !seen[i]).map(t => t.text)}`)
     }
     // Pushing every control to its ends must never break the picture.
     for (const c of lab.controls) for (const v of c.kind === 'number' ? [c.min, c.max] : c.kind === 'toggle' ? [true, false] : c.options.map(o => o.value)) { const r = new Run(lab, { cfg: { [c.id]: v } }); for (let i = 0; i < 40; i++) { r.tick(); if (i % 13 === 0) look(r, `${c.id}=${v}`) } }
     const p = lab.prove, base = { ...lab.cfg, ...p.start } as Cfg, mix = (d: Partial<Cfg>) => ({ ...base, ...d }) as Cfg, t0 = performance.now(), good = p.checks(mix(p.answer)), took = performance.now() - t0
     assert.ok(good.length >= 3, 'at least 3 checks'); assert.deepEqual(good.filter(c => !c.pass).map(c => `${c.name}: ${c.got}`), [], 'the answer must pass')
-    assert.ok(took < 1500, `grading takes ${took.toFixed(0)} ms`)
-    for (const w of [{}, ...p.wrong]) { const t0 = performance.now(); assert.ok(p.checks(mix(w)).some(c => !c.pass), `this design should fail: ${JSON.stringify(w)}`); const ms = performance.now() - t0; assert.ok(ms < 2500, `grading ${JSON.stringify(w)} takes ${ms.toFixed(0)} ms`) }
+    assert.ok(took < 1500 * SLOW, `grading takes ${took.toFixed(0)} ms`)
+    for (const w of [{}, ...p.wrong]) { const t0 = performance.now(); assert.ok(p.checks(mix(w)).some(c => !c.pass), `this design should fail: ${JSON.stringify(w)}`); const ms = performance.now() - t0; assert.ok(ms < 2500 * SLOW, `grading ${JSON.stringify(w)} takes ${ms.toFixed(0)} ms`) }
     assert.ok(p.wrong.length >= 2 && p.questions.length >= 3, 'needs 2 wrong designs and 3 questions')
     for (const q of p.questions) if (q.kind === 'choice') assert.equal(q.options.filter(o => o.right).length, 1, q.ask)
   })

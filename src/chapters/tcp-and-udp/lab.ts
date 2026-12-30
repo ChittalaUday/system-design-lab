@@ -33,7 +33,7 @@ function step(s: S, c: C, rnd: () => number, t: number) {
   const send = (key: string, kind: Pkt['kind'], seq: number, items: Item[], again = false) => {
     let lost = rnd() * 100 < c.loss || s.cut > t
     if (kind === 'data' && !again) for (const i of items.slice(0, 1)) { if (i.k === 'v' && s.dropV) { s.dropV--; lost = true } else if (i.k === 'o' && s.dropO) { s.dropO--; lost = true } }
-    s.net.push({ c: key, kind, seq, items, t0: t, t1: t + one + rnd() * 0.02, lost, again }); bytes += (key === 'udp' ? 28 : 40) + sum(items.map(i => i.k === 'v' ? 400 : 1000)); if (again) s.again++
+    s.net.push({ c: key, kind, seq, items: items.map(i => ({ ...i })), t0: t, t1: t + one + rnd() * 0.02, lost, again }); bytes += (key === 'udp' ? 28 : 40) + sum(items.map(i => i.k === 'v' ? 400 : 1000)); if (again) s.again++
   }
   const give = (i: Item) => {
     if (i.k === 'v') { if (!has(s.voice, i.n)) s.voice = [...s.voice.filter(n => n >= s.play - 20).slice(-200), i.n]; return }
@@ -46,7 +46,7 @@ function step(s: S, c: C, rnd: () => number, t: number) {
     if (p.kind === 'syn') send(p.c, 'synack', 0, [])
     else if (p.kind === 'synack') { if (!k.open) { k.open = true; send(p.c, 'ack', -1, []) } }
     else if (p.kind === 'data') {
-      if (p.seq >= k.want && !k.held.some(h => h.seq === p.seq)) k.held.push({ seq: p.seq, item: p.items[0] })
+      if (p.seq >= k.want && !k.held.some(h => h.seq === p.seq)) k.held.push({ seq: p.seq, item: { ...p.items[0] } })
       for (let h; (h = k.held.find(x => x.seq === k.want)); ) { give(h.item); k.held = k.held.filter(x => x !== h); k.want++ }
       send(p.c, 'ack', k.want, [])
     } else if (p.seq >= 0) {

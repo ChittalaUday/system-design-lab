@@ -21,7 +21,7 @@ function send(s: S, rnd: Rnd, c: C, o: number, kind: Kind, key: string, text: st
   const lost = line && (s.drop === kind && o === s.focus || rnd() * 100 < c.loss); if (lost && s.drop === kind && o === s.focus) s.drop = ''
   if (lost) { if (kind === 'pay') x.lostAsk++; else x.lostReply++ }
   const m: Msg = { id: ++s.n, o, kind, key, text, t0: +s.t.toFixed(2), t1: +(s.t + (line ? 0.3 + rnd() * 0.2 : 0.2)).toFixed(2), lost, ok }
-  s.msgs.push(m); if (o === s.focus) s.log = [...s.log.slice(-23), m]
+  s.msgs.push(m); if (o === s.focus) s.log = [...s.log.slice(-23), { ...m }]
 }
 function tap(s: S, c: C, rnd: Rnd, o: Order) {
   if (o.paid || o.tries >= TRIES) return
@@ -29,7 +29,7 @@ function tap(s: S, c: C, rnd: Rnd, o: Order) {
   const key = c.key === 'none' ? '' : c.key === 'order' ? `K${o.id}` : `K${o.id}-${o.tries}`; o.last = key
   send(s, rnd, c, o.id, 'pay', key, key ? `pay, key ${key}` : 'pay £14.99')
 }
-const later = (s: S, m: Omit<Msg, 'id' | 't0' | 't1' | 'lost'>, after: number) => { const x = { ...m, id: ++s.n, lost: false, t0: +(s.t + after).toFixed(2), t1: +(s.t + after + 0.2).toFixed(2) }; s.msgs.push(x); if (m.o === s.focus) s.log = [...s.log.slice(-23), x] }
+const later = (s: S, m: Omit<Msg, 'id' | 't0' | 't1' | 'lost'>, after: number) => { const x = { ...m, id: ++s.n, lost: false, t0: +(s.t + after).toFixed(2), t1: +(s.t + after + 0.2).toFixed(2) }; s.msgs.push(x); if (m.o === s.focus) s.log = [...s.log.slice(-23), { ...x }] }
 function arrive(s: S, c: C, rnd: Rnd, m: Msg) {
   const up = s.t >= s.down
   if (m.kind === 'pay') {

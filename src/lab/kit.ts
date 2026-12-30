@@ -64,6 +64,13 @@ export const pct = (a: number[], q: number) => { if (!a.length) return 0; const 
 export const num = (v: number, d = 0) => v.toLocaleString('en', { maximumFractionDigits: d, minimumFractionDigits: d })
 export const poisson = (mean: number, rnd: Rnd) => { if (mean > 40) { const g = Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(6.283185 * rnd()); return Math.max(0, Math.round(mean + g * Math.sqrt(mean))) } const l = Math.exp(-mean); let k = 0, p = 1; do { k++; p *= rnd() } while (p > l); return k - 1 }
 
+/** Copies a lab's state on every tick, several times faster than structuredClone. State is plain data in which nothing appears twice; check.ts makes sure. */
+export const copy = <T>(v: T): T => {
+  if (typeof v !== 'object' || v === null) return v
+  if (Array.isArray(v)) return v.map(copy) as T
+  if (Object.getPrototypeOf(v) !== Object.prototype) return structuredClone(v)
+  const o: any = {}; for (const k in v) o[k] = copy(v[k]); return o
+}
 const MAX = 1500
 /** One run of a lab: a list of frames. Rewinding is moving `i`; acting in the past drops what came after. */
 export class Run<S, C extends Cfg> {
@@ -87,7 +94,7 @@ export class Run<S, C extends Cfg> {
     for (let k = 0; k < n; k++) {
       if (this.i < this.frames.length - 1) { this.i++; continue }
       if (this.full) return
-      const { s, c, t } = this.now, next = structuredClone(s), at = +(t + (this.lab.dt ?? 1)).toFixed(6)
+      const { s, c, t } = this.now, next = copy(s), at = +(t + (this.lab.dt ?? 1)).toFixed(6)
       const f = { t: at, s: (this.lab.step(next, c, this.rnd(), at) ?? next) as S, c }
       this.frames.push(f); this.i++
     }
@@ -105,7 +112,7 @@ export class Run<S, C extends Cfg> {
     if (!a) throw new Error(`Unknown action "${id}"`)
     const { s, c, t } = this.now
     if (a.when && !a.when(s, c)) return false
-    const next = structuredClone(s), cfg = { ...c }, out = (a.run(next, cfg, this.rnd(), arg) ?? next) as S
+    const next = copy(s), cfg = { ...c }, out = (a.run(next, cfg, this.rnd(), arg) ?? next) as S
     this.counts[id] = (this.counts[id] ?? 0) + 1
     this.push({ t, s: out, c: cfg })
     if (!this.lab.still) this.log.push({ t, tone: a.tone ?? 'info', text: a.label })
