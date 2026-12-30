@@ -1,3 +1,4 @@
+import { url } from '@/lib/url'
 import { useEffect, useState } from 'react'
 import { ArrowRight, Moon, PanelLeft, Search, Trophy } from 'lucide-react'
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -30,14 +31,14 @@ export default function CommandPalette({ current }: { current?: string }) {
             </CommandGroup>
           )}
           <CommandGroup heading="Actions">
-            <CommandItem onSelect={run(() => { location.href = '/#rewards' })}><Trophy /> See your towers and badges</CommandItem>
+            <CommandItem onSelect={run(() => { location.href = url('/#rewards') })}><Trophy /> See your towers and badges</CommandItem>
             <CommandItem onSelect={run(toggleTheme)}><Moon /> Switch between light and dark</CommandItem>
             <CommandItem onSelect={run(toggleFocus)}><PanelLeft /> Hide or show the sidebar</CommandItem>
           </CommandGroup>
           {PARTS.map(p => (
             <CommandGroup key={p.name} heading={p.name}>
               {p.chapters.map(c => (
-                <CommandItem key={c.slug} value={`${c.title} ${c.goal}`} onSelect={run(() => { location.href = `/learn/${c.slug}` })}>
+                <CommandItem key={c.slug} value={`${c.title} ${c.goal}`} onSelect={run(() => { location.href = url(`/learn/${c.slug}`) })}>
                   {c.title}
                 </CommandItem>
               ))}

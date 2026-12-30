@@ -1,4 +1,6 @@
 ---
+import Link from '@/components/learning/Link.astro'
+import { url } from '@/lib/url'
 import { getCollection, render } from 'astro:content'
 import Shell from '@/layouts/Shell.astro'
 import Chapter from '@/components/workspace/Chapter'
@@ -19,21 +21,21 @@ if (beats.length < 4) throw new Error(`${entry.id}: a lesson needs at least four
   <Chapter client:load slug={c.slug}>
     <div class="grid lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,42rem)_minmax(0,1fr)]">
       <article class="lesson mx-auto w-full min-w-0 px-5 pb-20 pt-10 sm:px-8 2xl:px-12">
-        <nav aria-label="Breadcrumb" class="text-sm text-muted-foreground"><ol class="flex flex-wrap gap-1.5"><li><a href="/" class="hover:text-foreground">Course</a></li><li aria-hidden="true">/</li><li>{part.name}</li><li aria-hidden="true">/</li><li aria-current="page" class="text-foreground">{c.title}</li></ol></nav>
+        <nav aria-label="Breadcrumb" class="text-sm text-muted-foreground"><ol class="flex flex-wrap gap-1.5"><li><a href={url('/')} class="hover:text-foreground">Course</a></li><li aria-hidden="true">/</li><li>{part.name}</li><li aria-hidden="true">/</li><li aria-current="page" class="text-foreground">{c.title}</li></ol></nav>
         <header>
           <h1 class="text-[clamp(2.25rem,5vw,3.25rem)] font-semibold leading-[1.05] tracking-[-0.035em]">{c.title}</h1>
           <p class="mt-3 text-xl leading-snug text-muted-foreground">{entry.data.summary}</p>
           <p class="mt-3 text-sm text-muted-foreground">{entry.data.level} · about {entry.data.minutes} minutes with the lab</p>
         </header>
-        <Content />
+        <Content components={{ a: Link }} />
         <section class="mt-14 border-y py-6" aria-label="What you can do after the lab"><p class="font-semibold">In the lab you’ll learn to</p><ul class="mt-2.5 space-y-1.5 text-base">{entry.data.objectives.map((o: string) => <li class="flex gap-2.5"><svg viewBox="0 0 16 16" class="mt-1.5 size-3.5 shrink-0" fill="none" stroke="var(--tint)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.5 3.2 3.2L13 5" /></svg>{o}</li>)}</ul>
           <a href="#explore" data-open-lab class="mt-6 inline-flex h-11 items-center rounded-lg bg-primary px-5 font-medium text-primary-foreground transition-[filter] hover:brightness-110">Open the lab</a></section>
         <footer class="pt-2 text-[0.9375rem]">
           <p class="font-semibold">Related</p>
-          <p class="mt-1">{entry.data.related.map((s: string, k: number) => { const r = CHAPTERS.find(x => x.slug === s); if (!r) throw new Error(`Unknown related chapter ${s}`); return <>{k > 0 && ', '}<a href={`/learn/${s}`}>{r.title}</a></> })}</p>
+          <p class="mt-1">{entry.data.related.map((s: string, k: number) => { const r = CHAPTERS.find(x => x.slug === s); if (!r) throw new Error(`Unknown related chapter ${s}`); return <>{k > 0 && ', '}<a href={url(`/learn/${s}`)}>{r.title}</a></> })}</p>
           <p class="mt-5 font-semibold">Sources</p>
           <ul class="mt-1 space-y-1 pl-0" style="list-style:none">{entry.data.sources.map((s: { title: string; url: string }) => <li><a href={s.url}>{s.title}</a></li>)}</ul>
-          <nav aria-label="Chapters" class="mt-8 flex justify-between gap-6">{near.map((n, k) => n ? <a href={`/learn/${n.slug}`} class:list={['text-link hover:underline', k && 'ml-auto text-right']}><span class="block text-sm text-muted-foreground">{k ? 'Next' : 'Previous'}</span>{n.title}</a> : <span />)}</nav>
+          <nav aria-label="Chapters" class="mt-8 flex justify-between gap-6">{near.map((n, k) => n ? <a href={url(`/learn/${n.slug}`)} class:list={['text-link hover:underline', k && 'ml-auto text-right']}><span class="block text-sm text-muted-foreground">{k ? 'Next' : 'Previous'}</span>{n.title}</a> : <span />)}</nav>
         </footer>
       </article>
       <aside class="stage hidden border-l lg:block" aria-label="Illustration for the part you are reading"><div class="sticky top-[6.0625rem] h-[calc(100dvh-6.0625rem)]"><Stage client:load beats={beats} /></div></aside>

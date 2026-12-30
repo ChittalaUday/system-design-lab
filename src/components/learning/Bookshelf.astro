@@ -1,4 +1,5 @@
 ---
+import { url } from '@/lib/url'
 // The cited books as spines on a shelf. Each opens a list of the chapters that use it, read from the lessons themselves.
 import { getCollection } from 'astro:content'
 import { BOOKS } from '@/lib/books'
@@ -13,7 +14,7 @@ const shelf = Object.entries(BOOKS).map(([id, b]) => ({ id, b, used: CHAPTERS.fi
       <p class="font-semibold leading-snug"><a href={b.url} class="hover:text-link">{b.title}</a></p>
       <p class="mt-0.5 text-sm text-muted-foreground">{b.by}, {b.year}</p>
       <p class="mt-4 text-sm text-muted-foreground">Used in</p>
-      <ul class="mt-1 columns-2 gap-6 text-[0.9375rem]">{used.map(c => <li class="break-inside-avoid"><a href={`/learn/${c.slug}`} class="inline-block py-0.5 text-link hover:underline">{c.title}</a></li>)}</ul>
+      <ul class="mt-1 columns-2 gap-6 text-[0.9375rem]">{used.map(c => <li class="break-inside-avoid"><a href={url(`/learn/${c.slug}`)} class="inline-block py-0.5 text-link hover:underline">{c.title}</a></li>)}</ul>
     </div>
   </li>)}
 </ul>

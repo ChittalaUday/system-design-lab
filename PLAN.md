@@ -2,6 +2,8 @@
 
 Status: **all 67 chapters are built.** One story, the bookshop Inkwell, runs through them. Each lesson cites a well-known book and a real company. `AUTHORING.md` explains how a chapter is made and `STORY.md` holds the story.
 
+Live at <https://chittalauday.github.io/system-design-lab/>.
+
 Run it: `pnpm install`, then `pnpm dev`. Checks: `pnpm test` (all tests), `pnpm labs` (chapters only), `pnpm check`, `pnpm build`.
 
 ## What exists

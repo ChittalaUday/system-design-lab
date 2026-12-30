@@ -1,3 +1,4 @@
+import { url } from '@/lib/url'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
@@ -37,7 +38,7 @@ export default function Rewards() {
   const after = CHAPTERS.find(c => c.slug !== chapter && stepsDoneSafe(c.slug) < 6)
   return (
     <>
-      <a ref={pill} href="/#rewards" className="flex h-9 items-center gap-2 rounded-lg px-2 text-sm hover:bg-accent">
+      <a ref={pill} href={url('/#rewards')} className="flex h-9 items-center gap-2 rounded-lg px-2 text-sm hover:bg-accent">
         <span className="sr-only">Level {lv}, {p} points. See your rewards.</span>
         <svg viewBox="0 0 24 24" className="size-6 -rotate-90" aria-hidden><circle cx="12" cy="12" r="9.5" fill="none" stroke="var(--lo)" strokeWidth="2.5" /><circle cx="12" cy="12" r="9.5" fill="none" stroke="var(--tint)" strokeWidth="2.5" strokeLinecap="round" pathLength={1} strokeDasharray={`${pts === null || !into ? 0 : into} 1`} opacity={into ? 1 : 0} style={{ transition: 'stroke-dasharray 600ms cubic-bezier(.2,.8,.2,1)' }} /><text x="12" y="12.5" textAnchor="middle" dominantBaseline="central" transform="rotate(90 12 12)" fontSize="10.5" fontWeight="600" fill="currentColor">{lv}</text></svg>
         <span className="hidden font-mono tabular-nums sm:inline" aria-hidden>{p}</span>
@@ -50,7 +51,7 @@ export default function Rewards() {
             <DialogTitle className="mt-4 text-2xl font-semibold tracking-[-0.02em]">Tower complete</DialogTitle>
             <DialogDescription className="mt-1.5 text-[0.9375rem]">You can now break and repair {CHAPTERS.find(c => c.slug === chapter)?.title.toLowerCase()}, and say why the repair works.</DialogDescription>
             <div className="mt-6 flex w-full flex-col gap-2">
-              {after && <Button asChild size="lg"><a href={`/learn/${after.slug}`}>Next: {after.title}</a></Button>}
+              {after && <Button asChild size="lg"><a href={url(`/learn/${after.slug}`)}>Next: {after.title}</a></Button>}
               <Button variant="ghost" onClick={() => setChapter(null)}>Stay in this lab</Button>
             </div>
           </div>

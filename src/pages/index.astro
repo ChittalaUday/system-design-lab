@@ -1,4 +1,5 @@
 ---
+import { url } from '@/lib/url'
 import Shell from '@/layouts/Shell.astro'
 import Trophies from '@/components/rewards/Trophies'
 import Figure from '@/components/learning/Figure'
@@ -13,7 +14,7 @@ const first = CHAPTERS[0], built = new Set((await getCollection('chapters')).map
       <div>
         <h1 class="text-[clamp(2.5rem,6vw,4.25rem)] font-semibold leading-[1.02] tracking-[-0.042em]">Learn how systems work by breaking them.</h1>
         <p class="mt-5 max-w-[46ch] text-lg leading-relaxed text-muted-foreground">Run traffic through a simulated system. Crash a server, cut a link, lose a message. Then work out what happened and design something that survives it.</p>
-        <a id="resume" href={`/learn/${first.slug}`} class="mt-7 inline-flex h-11 items-center rounded-lg bg-primary px-5 font-medium text-primary-foreground transition-[filter] hover:brightness-110">Start with chapter one</a>
+        <a id="resume" href={url(`/learn/${first.slug}`)} class="mt-7 inline-flex h-11 items-center rounded-lg bg-primary px-5 font-medium text-primary-foreground transition-[filter] hover:brightness-110">Start with chapter one</a>
       </div>
       <Figure client:visible name="pistons" />
     </section>
@@ -27,7 +28,7 @@ const first = CHAPTERS[0], built = new Set((await getCollection('chapters')).map
           <p class="mt-1 max-w-[62ch] text-muted-foreground">{p.story}</p>
           <ul class="mt-4 grid gap-x-12 md:grid-cols-2 2xl:grid-cols-3">
             {p.chapters.map(c => <li class="border-t">
-              <a href={built.has(c.slug) ? `/learn/${c.slug}` : undefined} data-slug={c.slug} class="group flex h-full items-baseline gap-4 py-3.5"><span class="w-6 shrink-0 font-mono text-sm tabular-nums text-muted-foreground">{c.n}</span><span class="flex-1"><span class="font-medium group-hover:text-link">{c.title}</span><span class="block text-[0.9375rem] leading-snug text-muted-foreground">{c.goal}</span><span class="mt-2 block h-0.5 origin-left rounded-full bg-tint transition-transform duration-500" style="transform:scaleX(var(--done,0))"></span></span></a></li>)}
+              <a href={built.has(c.slug) ? url(`/learn/${c.slug}`) : undefined} data-slug={c.slug} class="group flex h-full items-baseline gap-4 py-3.5"><span class="w-6 shrink-0 font-mono text-sm tabular-nums text-muted-foreground">{c.n}</span><span class="flex-1"><span class="font-medium group-hover:text-link">{c.title}</span><span class="block text-[0.9375rem] leading-snug text-muted-foreground">{c.goal}</span><span class="mt-2 block h-0.5 origin-left rounded-full bg-tint transition-transform duration-500" style="transform:scaleX(var(--done,0))"></span></span></a></li>)}
           </ul>
         </div>
       ))}
@@ -47,9 +48,10 @@ const first = CHAPTERS[0], built = new Set((await getCollection('chapters')).map
     <footer class="border-t pt-6 text-sm text-muted-foreground">The list of topics follows <a class="text-link underline underline-offset-3" href="https://github.com/karanpratapsingh/system-design">karanpratapsingh/system-design</a>. Text, diagrams and simulations here are original. Line figures by <a class="text-link underline underline-offset-3" href="https://github.com/lucasmarkes/hairline">Hairline</a>.</footer>
   </div>
   <script>
+    import { url } from '@/lib/url'
     import { CHAPTERS } from '@/lib/curriculum'
     import { stepsDone } from '@/lib/progress'
     const next = CHAPTERS.find(c => { const n = stepsDone(c.slug).length; return n > 0 && n < 6 })
-    if (next) { const a = document.getElementById('resume') as HTMLAnchorElement; a.href = `/learn/${next.slug}`; a.textContent = `Continue ${next.title.toLowerCase()}` }
+    if (next) { const a = document.getElementById('resume') as HTMLAnchorElement; a.href = url(`/learn/${next.slug}`); a.textContent = `Continue ${next.title.toLowerCase()}` }
   </script>
 </Shell>

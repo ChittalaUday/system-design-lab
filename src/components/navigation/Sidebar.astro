@@ -1,11 +1,12 @@
 ---
+import { url } from '@/lib/url'
 import { PARTS } from '@/lib/curriculum'
 import { Check } from 'lucide-react'
 const { current } = Astro.props
 ---
 <aside id="sidebar" popover aria-label="Curriculum" class="overflow-y-auto overscroll-contain px-3 py-5 text-foreground">
   <nav>
-    <a href="/" aria-current={!current ? 'page' : undefined} class="mb-5 block rounded-md px-2.5 py-1.5 text-sm font-medium hover:bg-accent aria-[current]:bg-accent">Course overview</a>
+    <a href={url('/')} aria-current={!current ? 'page' : undefined} class="mb-5 block rounded-md px-2.5 py-1.5 text-sm font-medium hover:bg-accent aria-[current]:bg-accent">Course overview</a>
     {PARTS.map(p => (
       <details class="group mb-1" open={p.chapters.some(c => c.slug === current)}>
         <summary class="flex list-none items-center justify-between rounded-md px-2.5 py-1.5 text-[0.8125rem] font-semibold hover:bg-accent [&::-webkit-details-marker]:hidden">
@@ -15,7 +16,7 @@ const { current } = Astro.props
         <ul class="mb-3 mt-0.5">
           {p.chapters.map(c => (
             <li>
-                              <a href={`/learn/${c.slug}`} data-slug={c.slug} aria-current={c.slug === current ? 'page' : undefined}
+                              <a href={url(`/learn/${c.slug}`)} data-slug={c.slug} aria-current={c.slug === current ? 'page' : undefined}
                   class="group/i flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent aria-[current]:bg-tint/12 aria-[current]:font-medium">
                   {c.title}
                   <span class="hidden text-xs tabular-nums text-muted-foreground group-data-[part]/i:inline" data-count></span>
