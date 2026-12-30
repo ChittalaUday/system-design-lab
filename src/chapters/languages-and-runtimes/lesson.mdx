@@ -1,0 +1,112 @@
+---
+summary: What a language and its runtime change about a service, what they can’t change, and how to tell before you rewrite anything.
+level: Advanced
+minutes: 45
+objectives:
+  - Find out whether a service computes, waits or remembers
+  - Explain how five runtimes share cores, hold waiting requests and clean up memory
+  - Choose a runtime for one service, and say when the choice doesn’t matter
+related: [vms-and-containers, capacity-laws, benchmarks-that-lie, pools-memory-disk-and-network]
+sources:
+  - { title: 'Why Discord is switching from Go to Rust, Discord', url: 'https://discord.com/blog/why-discord-is-switching-from-go-to-rust' }
+  - { title: 'Don’t block the event loop, Node.js', url: 'https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop' }
+  - { title: 'Python support for free threading, Python documentation', url: 'https://docs.python.org/3/howto/free-threading-python.html' }
+  - { title: 'A guide to the Go garbage collector, Go', url: 'https://go.dev/doc/gc-guide' }
+  - { title: 'JEP 444: Virtual Threads, OpenJDK', url: 'https://openjdk.org/jeps/444' }
+  - { title: 'Improving startup performance with Lambda SnapStart, AWS', url: 'https://docs.aws.amazon.com/lambda/latest/dg/snapstart.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { NODE, PY, GO } from './code'
+
+<Beat show="rewrite" title="Rewrite it in Rust?">
+
+Three small services at Inkwell are slow. Covers resizes pictures. Partners asks couriers for prices. Stock answers from a table it keeps in memory. All three are written in Node.js.
+
+Theo has read a post by a company that rewrote a service in Rust and saw its worst delays disappear. He’d like twelve weeks to do the same to all three.
+
+Mara asks the blunt question. “Is it the language that’s slow, or is it us?” Nobody knows, so Priya measures.
+
+</Beat>
+
+<Beat show="where" title="Where the time goes">
+
+She follows one request through each service. A Covers request **computes** nearly all the time. A Partners request **waits** for somebody else’s computer. A Stock request does almost nothing, and is quick, except when the whole program stops.
+
+A faster language shortens computing. It can’t shorten a courier. If a request waits for 300 ms and computes for less than one, the best rewrite in the world saves less than one.
+
+<Callout title="These numbers are estimates">
+The runtime figures in this chapter and its lab are ours, chosen to behave realistically on a machine with 4 cores and 8 GB. They aren’t measurements, and they don’t rank languages. Versions, libraries and your own code can move them several times over.
+</Callout>
+
+</Beat>
+
+<Beat show="loop" title="One long job on the loop">
+
+Your code runs on a <Term is="The program underneath your program. It starts your code, shares out the cores, and usually cleans up memory.">runtime</Term>. Node.js runs JavaScript on one **event loop**: take a job, finish it, take the next. That’s excellent for short jobs. But a cover takes 60 ms, and everyone behind it waits, while three of the four cores do nothing.
+
+Python has a similar limit for a different reason. By default one lock, the **GIL**, lets a single thread run Python code at a time. The usual answer is several processes, each with its own memory. There’s now also a build of Python without that lock.
+
+Go, Java and Rust spread work over every core inside one program. But the slow part needn’t be in your language at all. A Node.js or Python service can call a compiled library, which works outside the loop or the lock.
+
+<CodeTabs label="Keep heavy work out of the way" tabs={[{ name: 'Node.js', lang: 'ts', code: NODE }, { name: 'Python', lang: 'python', code: PY }, { name: 'Go', lang: 'go', code: GO }]} />
+
+</Beat>
+
+<Beat show="wait" title="What a waiting request holds">
+
+Now the courier has a bad day, and takes 3 seconds instead of 0.3. At 1,000 requests a second, 3,000 are waiting at once.
+
+If each holds a **thread**, you need 3,000 threads, and most programs set a limit far lower. When the last is taken, new requests wait at the door. The processor is nearly idle, and the service is down.
+
+An event loop keeps only a small note for each. So do Go’s **goroutines** and, since version 21, Java’s **virtual threads**. They help when requests wait. They don’t make computing faster.
+
+<Book id="release" ch="Stability Antipatterns">
+
+Nygard counts blocked threads among the most common ways for a service to fail. From inside, the program is running and looks healthy. From outside it’s silent. He advises a time limit on every call that could wait, in every language.
+
+</Book>
+
+</Beat>
+
+<Beat show="stop" title="When everything stops">
+
+Node.js, Python, Go and Java clean up memory for you. A <Term is="The part of a runtime that finds memory your program no longer uses and gives it back.">garbage collector</Term> has to find out what’s still in use, and some do part of that with the program stopped. The length of the stop follows the data you **keep**, not the garbage you make. Stock keeps gigabytes.
+
+You can choose a collector that works alongside, as Go’s and some of Java’s do. That costs processor time and spare memory. You can use Rust, which has none, and frees each thing when its owner is done. Or you can keep the data somewhere else.
+
+<Book id="sysperf" ch={5}>
+
+Gregg lists what a collector costs in return for its convenience: more memory, more processor time, and now and then a request that’s far slower than the others. An average hides the last one, so look at the slowest.
+
+</Book>
+
+<Real name="Discord" href="https://discord.com/blog/why-discord-is-switching-from-go-to-rust">
+
+This is the post Theo had read. One Discord service kept millions of entries in memory, and Go’s collector ran at least every two minutes to look through them. Each time, delays jumped. A smaller cache made the jumps smaller, and sent more requests to the database. They rewrote that one service in Rust. The post is from 2020, and Go’s collector has changed since.
+
+</Real>
+
+</Beat>
+
+<Beat show="start" title="The first seconds">
+
+A new copy has to start before it can help. A compiled program starts almost at once. Java loads its classes, then gets faster over its first seconds as it compiles the parts that are used most.
+
+For a service that runs for weeks, that hardly matters. It matters if you add copies during a rush, or if your platform starts one on demand. There, much of the wait can be your own start-up code, in any language.
+
+</Beat>
+
+<Beat show="decide" title="Three answers">
+
+Covers keeps its language and gets a compiled library. One week. Partners stays as it is, with a time limit on the courier. No runtime would have changed what readers see.
+
+Stock is rewritten, because the stops came from how its runtime cleans up. Moving its data to a separate store would also have worked, for less effort and one more thing to run.
+
+“So the language does matter,” says Theo. “For one of three,” says Priya. People, libraries and what the team can fix at three in the morning count too. **Measure where the time goes, then choose.**
+
+</Beat>

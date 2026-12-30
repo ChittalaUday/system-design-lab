@@ -1,0 +1,121 @@
+---
+summary: Say what “fast enough” means in numbers, and hear about it before your readers tell you.
+level: Intermediate
+minutes: 35
+objectives:
+  - Tell an SLI, an SLO and an SLA apart
+  - Turn a target into a budget of failures you can spend
+  - Set alarms that catch fast trouble and slow trouble
+related: [availability, observability, circuit-breaker, chaos-tests-and-safe-deploys]
+sources:
+  - { title: 'Google SRE Book: Service Level Objectives', url: 'https://sre.google/sre-book/service-level-objectives/' }
+  - { title: 'Google SRE Workbook: Alerting on SLOs', url: 'https://sre.google/workbook/alerting-on-slos/' }
+  - { title: 'Google SRE Book: Embracing Risk', url: 'https://sre.google/sre-book/embracing-risk/' }
+  - { title: 'Amazon S3 Service Level Agreement', url: 'https://aws.amazon.com/s3/sla/' }
+  - { title: 'Google Compute Engine Service Level Agreement', url: 'https://cloud.google.com/compute/sla' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { YAML, SQL, TS } from './code'
+
+<Beat show="answers" title="“Is the shop fast?”">
+
+The publisher wants to know before it signs again. Mara asks the room.
+
+“Yes,” says Theo. “Every server has been up all month.”
+
+“Yes,” says Mara herself, looking at the dashboard. “The average page takes 0.28 seconds.”
+
+“Not for everyone,” says Priya. She has been reading complaints. About 8 readers in every 1,000 have been waiting four seconds, since a change two weeks ago. Nobody had noticed, because both of the other numbers are fine.
+
+</Beat>
+
+<Beat show="average" title="Pick a number that can see them">
+
+Four slow pages among 500 hardly move the average. A server that answers “I’m up” says nothing about what it’s sending out.
+
+The number you judge a service by is its **service level indicator**, or SLI. A good one counts events that matter to a reader: good pages ÷ all pages. For Inkwell, a page is good if it works and arrives in under a second.
+
+That one ratio covers errors and slowness, and it’s always between 0 and 100%. Other services need other events. For a backup it might be the share that can be restored.
+
+</Beat>
+
+<Beat show="edge" title="Count where the reader is">
+
+It also matters who counts. If three pages in a hundred are lost on the way to the shop server, that server will report a perfect day.
+
+So count as close to the reader as you can. The load balancer’s log is a practical place. The reader’s own browser sees more, and also sees bad train wifi that you can’t mend. Leave out requests that aren’t readers at all, such as your own health checks.
+
+</Beat>
+
+<Beat show="target" title="Decide how good is good enough">
+
+A **service level objective**, or SLO, is a target for that number over a period. Inkwell picks 99.9% good pages over 30 days.
+
+Mara asks for 100%. Priya asks what it would be worth. Readers’ own phones and networks fail more often than one time in a thousand, so they couldn’t tell. And the only way to try is to stop changing anything.
+
+Turn it round, and 99.9% says that 1 page in 1,000 **may** fail. That’s the <Term is="The amount of failure that the target allows over its period.">error budget</Term>. It’s there to be spent on new versions, risky repairs and bad luck.
+
+<Book id="sre" ch={4}>
+
+This chapter gives the three terms their definitions. It prefers percentiles to averages, for the reason Priya found. It advises having few targets, not taking them from whatever you happen to manage today, and keeping a stricter one for yourselves than the one you publish. It even warns against doing far better than you promise, because people come to depend on it.
+
+</Book>
+
+</Beat>
+
+<Beat show="contract" title="The one with money in it">
+
+The publisher wants it in writing. A **service level agreement**, or SLA, is a contract with a customer: a level of service, and what happens if you miss it.
+
+Mara signs for 99.5%, which is looser than the target. That gap is the point. When the shop misses its own target, there’s still time to act before anybody is owed anything.
+
+<Callout title="Which is which">
+The SLI is what you measure. The SLO is what you aim for. The SLA is what you owe if you fall short.
+</Callout>
+
+<Real name="Amazon S3" href="https://aws.amazon.com/s3/sla/">
+
+The agreement for S3 Standard pays in credit towards later bills. Below 99.9% in a month, it’s 10%. Below 99%, it’s 25%. Below 95%, it’s all of it. That says what a miss will cost Amazon. It doesn’t say how well S3 usually does, and the credit may not cover what the outage cost you.
+
+</Real>
+
+</Beat>
+
+<Beat show="burn" title="How fast is it going?">
+
+Theo wants an alarm. “Ring when the budget is gone” is too late. “Ring at any error” would never stop.
+
+The useful question is how fast the budget is being spent. That’s the **burn rate**: the share of bad pages now, divided by the share you allow. At 1, the budget lasts exactly 30 days. A broken database that fails 30% of pages burns at 300, and the month is gone in under three hours. The slow query burns at about 8, and it takes four days. Nobody notices those four days.
+
+<CodeTabs label="Measure it, and ring" tabs={[{ name: 'Prometheus', lang: 'yaml', code: YAML }, { name: 'SQL', lang: 'sql', code: SQL }, { name: 'TypeScript', lang: 'ts', code: TS }]} />
+
+</Beat>
+
+<Beat show="looks" title="Two alarms, and a second look">
+
+One alarm can’t catch both. So Inkwell has two. The **fast** one looks back an hour, needs a high burn rate, and rings the phone. The **slow** one looks back a day, needs a low one, and leaves a note for the morning.
+
+A long look back has a drawback. Mend the database, and the last hour still looks terrible for the best part of an hour. So each alarm also checks a much shorter, newer stretch. If that’s fine, the trouble is over and the alarm stops.
+
+<Book id="workbook" ch={5}>
+
+The chapter tries six ways of alerting on a target, from the obvious one upwards, and shows what each gets wrong: too late, too noisy, or still ringing after the repair. It ends at several burn rates, each with a long and a short window. Then it looks at services with little traffic, where one failed request can look like a disaster.
+
+</Book>
+
+</Beat>
+
+<Beat show="policy" title="What the shop does now">
+
+The slow query is mended by Thursday. Then the three of them write down what happens as the budget shrinks, while nobody is angry.
+
+It ends an old argument. Mara used to want every release now, and Theo used to want none on a Friday. Now they both look at the same number. If there’s budget, ship. If it’s gone, repairs come first, even if the launch has been announced.
+
+In March the budget runs out with nine days to go. Mara moves the gift-card launch to April. She isn’t pleased, and she doesn’t argue.
+
+</Beat>

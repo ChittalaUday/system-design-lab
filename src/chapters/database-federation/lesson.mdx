@@ -1,0 +1,119 @@
+---
+summary: When the answer lives in several databases, put one service in front that asks them all. Decide what it says when one stays silent.
+level: Advanced
+minutes: 45
+objectives:
+  - Explain what a federated database hides, and what it can’t hide
+  - Send the sums to the data, and see how much less travels
+  - Give an honest answer when one of the databases doesn’t reply
+related: [sharding, distributed-transactions, circuit-breaker, availability, monoliths-and-microservices]
+sources:
+  - { title: 'PostgreSQL: postgres_fdw', url: 'https://www.postgresql.org/docs/current/postgres-fdw.html' }
+  - { title: 'Trino: Pushdown', url: 'https://trino.io/docs/current/optimizer/pushdown.html' }
+  - { title: 'Trino: Use cases', url: 'https://trino.io/docs/current/overview/use-cases.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { SQL, TS, PY } from './code'
+
+<Beat show="asleep" title="A question nobody can answer alone">
+
+It’s the end of the year. Mara wants one list: the books that sold well, that readers didn’t like, and that are still filling the shelves in Leeds.
+
+A year ago that was one query. Since then orders, reviews and stock have moved to three databases, run by three groups of people. Theo writes a report that asks all three.
+
+At ten in the morning it’s still loading. Orders answered. Reviews answered. The stock database is asleep. It took the question, and that’s the last anyone heard.
+
+</Beat>
+
+<Beat show="view" title="One view, three owners">
+
+Splitting the shop’s data by subject, with a database for each, is sometimes called **federation**. A **federated database** is the piece that puts it together again for reading: one place to ask, and many databases behind it. The data stays where it is.
+
+Such a system has three marks.
+
+- **Transparency.** You write one query, and don’t say where each table lives.
+- **Heterogeneity.** The databases may be of different kinds. The middle translates.
+- **Autonomy.** Each one still belongs to its team, which can change it, or switch it off for the night.
+
+The first makes it pleasant. The third is where the trouble comes from. It looks like one database, and it fails like three.
+
+</Beat>
+
+<Beat show="push" title="Send the sums to the data">
+
+Theo’s first version fetched every order of the year and added them up in the middle. Two million rows crossed the network to become 20,000 lines. The checkout, which uses the same orders database, slowed down as well.
+
+The better way is called **pushdown**. The middle sends the filter and the sum to each database, and each sends back a small answer. Databases are good at adding up their own rows.
+
+<Real name="Trino" href="https://trino.io/docs/current/optimizer/pushdown.html">
+
+Trino is an engine that runs one SQL query over many kinds of stores. It tries to push filters, columns and sums down to them. Whether it can depends on the store and on the query, so its documentation tells you to read the plan and check that the sum has left the middle. It also says plainly that Trino doesn’t replace the databases themselves.
+
+</Real>
+
+</Beat>
+
+<Beat show="small" title="Let the small answer go first">
+
+A join between two databases can’t be pushed down to either. Neither can see the other. So the order matters.
+
+Ask for the short list first: the 200 titles with poor stars. Then send that list along with the second question. The orders database looks up 200 titles, and nobody moves a mountain.
+
+When the questions don’t depend on each other, ask **all at once**. The report then takes as long as the slowest answer. Asked in turn, it takes as long as all of them added up.
+
+<CodeTabs label="Asking several databases" tabs={[{ name: 'PostgreSQL', lang: 'sql', code: SQL }, { name: 'With a deadline (TypeScript)', lang: 'ts', code: TS }, { name: 'Small first (Python)', lang: 'python', code: PY }]} />
+
+</Beat>
+
+<Beat show="chain" title="As shaky as all of them together">
+
+If each database is up 99% of the time, and they fail on different days, a report that needs three is whole 97% of the time. Every source you add lowers that.
+
+A refusal is easy to handle. Silence is worse. The report holds a worker while it waits, and soon all the workers are waiting for stock. Then reports that never needed stock stop too.
+
+So limit the wait. Look at how long a healthy database takes on a busy day, and allow about twice that. The [circuit breaker](/learn/circuit-breaker) goes one step further and stops asking for a while.
+
+</Beat>
+
+<Beat show="honest" title="What to print in the gap">
+
+Now a part is missing, and somebody has to decide what the page shows. Theo’s first version treated “no answer” as zero. Mara read that the *Clockmaker* had sold out, and nearly ordered 500 more. There were 1,204 in Leeds.
+
+You have three honest choices: fail, leave the column out and say so, or use the last saved copy and print its time.
+
+<Callout title="A zero is a claim">
+“None” and “I don’t know” must never look the same. Carry the difference all the way to the page.
+</Callout>
+
+The business decides which choice fits. A list for a meeting can use numbers from this morning. A tax return can’t.
+
+</Beat>
+
+<Beat show="choose" title="When to stop asking">
+
+Federation gives you fresh numbers with no copying to run, and each team keeps its freedom. You pay with speed, with load on databases that have other work, and with the time it takes to agree what a “title” is in three places.
+
+If the same report is opened every morning, copy the data into a <Term is="A database built for reports and filled from the others on a schedule. A large one is often called a data warehouse.">reporting store</Term>.
+
+<Book id="micro" ch={3}>
+
+Newman reaches reports while splitting a system up, because they’re the first thing a split breaks. He describes a reporting database: each team sends the facts it’s willing to share to a store made for outside readers, and keeps its own tables private. Then it can change those without breaking anyone’s year end.
+
+</Book>
+
+And this chapter was only about reading. Changing three databases together is a different and harder job, and [distributed transactions](/learn/distributed-transactions) has its price list.
+
+<Book id="ddia" ch={12}>
+
+Kleppmann sets the two side by side. Federation gives you one way to read from many stores. The harder half is keeping many stores in step when you write, and for that he prefers an ordered log of changes that each store follows at its own speed.
+
+</Book>
+
+Mara gets her list at five past ten, with “stock at 09:55” in the last column. She plans a sale of the *Clockmaker*. Three stars or fewer, half price.
+
+</Beat>

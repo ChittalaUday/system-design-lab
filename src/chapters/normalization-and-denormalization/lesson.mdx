@@ -1,0 +1,112 @@
+---
+summary: Give each fact one home, then copy one back on purpose when a busy page needs it.
+level: Starter
+minutes: 35
+objectives:
+  - Spot update, insertion and deletion anomalies in a real table
+  - Split a table step by step until it’s in third normal form
+  - Decide when a copy is worth having, and who keeps it right
+related: [sql-databases, indexes, caching, cqrs]
+sources:
+  - { title: 'E. F. Codd: A Relational Model of Data for Large Shared Data Banks', url: 'https://www.seas.upenn.edu/~zives/03f/cis550/codd.pdf' }
+  - { title: 'Microsoft: Description of the database normalization basics', url: 'https://learn.microsoft.com/en-us/office/troubleshoot/access/database-normalization-description' }
+  - { title: 'PostgreSQL documentation: Constraints', url: 'https://www.postgresql.org/docs/current/ddl-constraints.html' }
+  - { title: 'Jeff Atwood: Maybe normalizing isn’t normal', url: 'https://blog.codinghorror.com/maybe-normalizing-isnt-normal/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TABLES, COPY, CHECK } from './code'
+
+<Beat show="wide" title="One publisher, three names">
+
+Tern Books has merged with another house, and is now Tern & Vale. They write to ask how many of their books Inkwell has sold.
+
+Theo changes the name in the orders table and runs the report. It says three. Mara remembers wrapping more than that.
+
+She’s right. Whoever took the order used to type the publisher’s name by hand. Two rows said “Tern Bks” and “Tern Books Ltd”, so the change passed them by. Now there are three names for one company.
+
+</Beat>
+
+<Beat show="odd" title="Three kinds of trouble">
+
+The table keeps everything about an order in one row, including things that aren’t about the order at all. That causes trouble in three ways, called **anomalies**.
+
+- **Update:** the publisher’s name is stored on every order. Miss one, and the table disagrees with itself.
+- **Insertion:** *Low Water* comes out next week. A row needs an order number, so there’s nowhere to put the book.
+- **Deletion:** order 105 is cancelled. It was the only one for *The Clockmaker’s Daughters-in-Law*, so the shop forgets the book exists.
+
+</Beat>
+
+<Beat show="dep" title="What depends on what">
+
+A <Term is="A column, or several together, whose value picks out exactly one row.">key</Term> picks out one row. A table’s chosen key is its **primary key**. When another table stores that value to point at the row, it’s a **foreign key**.
+
+Here the key is order and book together, because one order can hold several books.
+
+Now ask of each column: what do I need to know, to know this? The reader depends on the order. The title depends on the book. The town depends on the reader. These are **dependencies**, and you can’t find them by staring at the data. They’re rules about the shop, so ask someone who runs it.
+
+</Beat>
+
+<Beat show="forms" title="One step at a time">
+
+**Normalization** means splitting tables until each fact is stored once. The steps are called normal forms.
+
+**First normal form** puts one value in each cell. **Second** moves out whatever depends on only part of the key. The title needs only the book, so it goes to a books table. **Third** moves out whatever depends on a column that isn’t a key. The town needs only the reader, so it goes too.
+
+**Boyce-Codd** is a little stricter. Suppose each reader has one adviser per subject, and each adviser covers one subject. The adviser decides the subject without being a key, which third normal form lets through. It’s uncommon. Most teams aim for the third and stop.
+
+<Book id="ddia" ch={2}>
+
+Kleppmann takes the example of the region shown on someone’s profile. Store the text, and every copy must change when the name does. Store an ID, and it never needs to, because an ID means nothing to people. He describes removing that kind of duplication as the main idea of normalization.
+
+</Book>
+
+</Beat>
+
+<Beat show="tidy" title="Five small tables">
+
+Now a rename changes one row. A book can exist before anyone buys it, and survives when an order is cancelled. The database helps too: a foreign key stops anyone filing a book under a publisher that doesn’t exist.
+
+The price is paid when reading. A page that shows a title, a town and a publisher has to put them back together with **joins**. With good indexes that’s quick. There are also more tables to understand, and longer queries to write.
+
+</Beat>
+
+<Beat show="paid" title="The same number, a different fact">
+
+Theo spots another duplicate. *The Salt Orchard* costs £14.99 in the books table, and the order lines say £14.99 as well. He’s about to delete one.
+
+Priya stops him. When the price goes up to £16.99, last year’s receipts would say £16.99 too.
+
+<Callout title="A test for duplicates">
+If one changes, must the other change? If yes, it’s a copy. If no, they’re two facts, and you need both.
+</Callout>
+
+</Beat>
+
+<Beat show="copy" title="A copy, on purpose">
+
+On sale day the book page is opened 6,000 times a second. Each time, it visits the publishers table for a name that changes about once a year.
+
+**Denormalization** means putting a copy back to save work when reading. Pages get faster and queries simpler. In return the data takes more room, each change is written in more places, and a copy can fall out of step. So decide who keeps it right: the same transaction, a trigger in the database, or a job that runs later.
+
+<CodeTabs label="Split, copy, check" tabs={[{ name: 'Tables', lang: 'sql', code: TABLES }, { name: 'One copy', lang: 'sql', code: COPY }, { name: 'Nightly check', lang: 'sql', code: CHECK }]} />
+
+<Real name="Stack Overflow" href="https://blog.codinghorror.com/maybe-normalizing-isnt-normal/">
+
+In 2008, while the site was being built, co-founder Jeff Atwood wrote that they were struggling to keep its tags fast as the data grew. His advice was to measure first, since nearly everything is fast while the data is small, and then to denormalize only the parts that need it.
+
+</Real>
+
+<Book id="sdi" ch={1}>
+
+Xu meets the same choice from another side. Once a database is split across machines, joining tables that live apart is hard, and copying columns is a common way round it.
+
+</Book>
+
+Inkwell copies one column, and the same transaction updates both places. The report for Tern & Vale now says five. Mara posts them the figures, addressed to their new name.
+
+</Beat>

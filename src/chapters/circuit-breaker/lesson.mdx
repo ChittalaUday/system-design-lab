@@ -1,0 +1,114 @@
+---
+summary: Stop calling a service that isn’t answering, so its trouble doesn’t become yours.
+level: Intermediate
+minutes: 35
+objectives:
+  - Explain how a slow service freezes a healthy one
+  - Follow a breaker through closed, open and half-open
+  - Set one so it opens for real trouble and not for a hiccup
+related: [timeouts-retries-and-tail-latency, monoliths-and-microservices, rate-limiting, availability]
+sources:
+  - { title: 'Martin Fowler: CircuitBreaker', url: 'https://martinfowler.com/bliki/CircuitBreaker.html' }
+  - { title: 'Resilience4j: CircuitBreaker', url: 'https://resilience4j.readme.io/docs/circuitbreaker' }
+  - { title: 'Netflix Hystrix wiki: How it Works', url: 'https://github.com/Netflix/Hystrix/wiki/How-it-Works' }
+  - { title: 'Azure Architecture Center: Circuit Breaker pattern', url: 'https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, JAVA } from './code'
+
+<Beat show="frozen" title="Nobody can pay, because of the stars">
+
+On Saturday morning the orders stop. The checkout service is up. Its processor is almost idle and its log has no errors.
+
+Theo restarts it, and orders flow for about a minute. Then they stop again.
+
+It takes Priya half an hour to look in the right place. The page before payment shows each book’s star rating. The review service has a failing disk and takes eight seconds to answer. Checkout asks, and waits.
+
+“We lost a morning’s sales,” says Mara, “to find out it’s four and a half stars?”
+
+</Beat>
+
+<Beat show="sum" title="Slow is worse than broken">
+
+If the review service had crashed, each call would have failed in a millisecond. Being slow did the damage. Every waiting call holds a <Term is="A thread, process or connection that can serve one request at a time.">worker</Term>, and checkout has 60.
+
+On a normal day a page takes a tenth of a second, so 200 pages a second keep 20 workers busy. At eight seconds each, the same pages need more than 1,600. Checkout ran out within half a second.
+
+The trouble travels, too. Whatever calls checkout is now waiting on checkout. This is a **cascading failure**: each service is healthy, and each is stuck behind the next.
+
+<Book id="release" ch="Stability Antipatterns">
+
+Nygard treats every call to another system as a place where trouble can get in. He argues that a slow answer does more harm than a refused one, because the caller’s threads pile up behind it, and then the callers of the caller.
+
+</Book>
+
+</Beat>
+
+<Beat show="timeout" title="A timeout is a start">
+
+Theo sets a timeout. After half a second, checkout stops waiting.
+
+It helps, and it isn’t enough. Every page still spends half a second learning what the page before it learned. At 200 pages a second that takes 120 workers. Checkout also keeps sending 200 questions a second to a service that’s already struggling, which is no way to help it recover.
+
+</Beat>
+
+<Beat show="states" title="Remember that it’s down">
+
+The fuse box in the office has a switch that trips when something is wrong with the wiring. A **circuit breaker** in software does the same for calls.
+
+- **Closed.** Calls go through, and it counts how they end.
+- **Open.** Too many failed. For a set time it refuses every call at once, without trying.
+- **Half-open.** The time is up. It lets a few trial calls through. If they succeed it closes. If one fails it opens again.
+
+The caller gets its answer in microseconds, even if the answer is no. The sick service gets some peace.
+
+<CodeTabs label="A circuit breaker" tabs={[{ name: 'TypeScript', lang: 'ts', code: TS }, { name: 'Java', lang: 'java', code: JAVA }]} />
+
+</Beat>
+
+<Beat show="count" title="A bad moment or a bad state">
+
+The first version opens after three failures. The review service restarts every night, so every night the breaker opens for nothing.
+
+A better rule looks at a **share of recent calls**, and only once there are enough of them. Two failures out of two is 100%, and it tells you very little. Some breakers count slow answers as failures as well.
+
+The other settings pull against each other. A long wait leaves readers without stars after the trouble is over. A short one keeps poking a service that’s ill. One lucky trial call can close the breaker too early, and then it <Term is="Opens and closes again and again.">flaps</Term>.
+
+<Callout title="What a breaker can hear">
+A breaker only counts calls that have ended. Without a timeout, a hanging call never ends in time to be counted.
+</Callout>
+
+</Beat>
+
+<Beat show="instead" title="What to show instead">
+
+A breaker decides when to stop asking. Somebody still has to decide what the reader sees. That’s the **fallback**.
+
+Mara makes the list herself. No stars is fine. Bestsellers can stand in for suggestions. Nothing can stand in for a card payment, so there the page keeps the basket and says so plainly.
+
+<Book id="micro" ch={12}>
+
+Newman makes the same point about a shop page built from many services: what to do when one is missing is a question for the business, and the answer differs for each part. Then he goes through the tools, among them timeouts, bulkheads and circuit breakers.
+
+</Book>
+
+</Beat>
+
+<Beat show="pools" title="Keep the damage in one room">
+
+Priya adds one more thing from the bank. Calls for stars get their own 15 workers. If all of them hang, the other 45 still take money. Ships are built with walls between compartments for the same reason, so this is called a **bulkhead**.
+
+<Real name="Netflix Hystrix" href="https://github.com/Netflix/Hystrix/wiki/How-it-Works">
+
+Netflix’s library wrapped each call to a dependency in both ideas. Every dependency had its own small thread pool, and a breaker that opened when enough calls had been seen and too many had failed. After a pause, a single request was let through to test the water. Hystrix is now only maintained, and its authors point newcomers to Resilience4j.
+
+</Real>
+
+A breaker hides trouble well, so it must also report it. Inkwell’s breaker raises an alarm when it opens. The next time the review service hangs, orders carry on without stars, and Theo hears about it from the alarm and not from Mara.
+
+</Beat>

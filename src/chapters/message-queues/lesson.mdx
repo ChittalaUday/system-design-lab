@@ -1,0 +1,114 @@
+---
+summary: Let work wait safely in line, and decide in advance what happens to a message that never succeeds.
+level: Intermediate
+minutes: 40
+objectives:
+  - Predict how fast a backlog grows and clears
+  - Choose a visibility timeout and a number of tries, with reasons
+  - Set aside poison messages and push back when the line is too long
+related: [message-brokers, publish-subscribe, idempotency, timeouts-retries-and-tail-latency]
+sources:
+  - { title: 'Avoiding insurmountable queue backlogs, Amazon Builders’ Library', url: 'https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/' }
+  - { title: 'Amazon SQS: Visibility timeout', url: 'https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html' }
+  - { title: 'Amazon SQS: Dead-letter queues', url: 'https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html' }
+  - { title: 'Amazon SQS: Exactly-once processing in FIFO queues', url: 'https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues-exactly-once-processing.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { PY, TF, GO } from './code'
+
+<Beat show="blocked" title="One order, six hours">
+
+At seven in the morning a reader types an address with a character the label printer can’t read. The label program crashes, restarts, takes the first order in the queue and crashes again. It’s the same order.
+
+It does this until one o’clock. Behind that order, 2,129 others wait. Checkout is fine, so nobody looks. Then the courier rings to ask why the van is empty.
+
+“Which order was it?” asks Mara. It was a paperback of *Nine Small Rivers*, £8.
+
+</Beat>
+
+<Beat show="smooth" title="A place for work to wait">
+
+A **message queue** holds jobs until a worker is ready. Checkout adds an order and carries on. Workers take orders from the front, at a pace that suits them. When the messages are commands to do something, such as “print this label”, people also call it a **task queue**.
+
+The gain is that a burst becomes a line instead of a failure. The sender and the workers can also be scaled, updated and restarted separately.
+
+But a queue doesn’t make work go away. If 30 orders a second arrive and 16 are printed, the line grows by 14 every second. When the sale ends it shrinks at the *spare* speed only: 16 minus the usual 10.
+
+Workers can **pull**, asking for a message when they’re free, or the queue can **push** messages to them. Pulling is safer when workers are easily swamped. Many queues can also hold a message back for a set time, which is handy for “remind them tomorrow”.
+
+</Beat>
+
+<Beat show="hide" title="Taken isn’t the same as done">
+
+A worker can die with an order in its hands. So the queue doesn’t delete a message when it’s taken. It **hides** it for a while. When the worker is done, it deletes the message. If the time runs out first, the message becomes visible again and another worker takes it.
+
+That time is the <Term is="How long a taken message stays hidden from other workers.">visibility timeout</Term>. Too long, and a dead worker’s order sits there for ages. Too short, and something odder happens.
+
+</Beat>
+
+<Beat show="twice" title="The same label, twice">
+
+When the stock system is slow, a label takes three or four seconds. If the message is hidden for less than that, it comes back while the first worker is still printing. A second worker prints it too. Under load, this makes the workers busier, which makes them slower, which brings more messages back.
+
+This is **at-least-once delivery**: every message arrives, and some arrive again. The other choice, at-most-once, loses some. **Exactly-once** delivery is offered by some queues within limits, such as dropping a repeat sent within a few minutes. None of them can undo a label that’s already on the floor. So make the work safe to repeat: check whether order 91 has been printed before printing it. That’s [idempotency](/learn/idempotency).
+
+<CodeTabs label="Take, work, delete" tabs={[{ name: 'Worker, Python', lang: 'python', code: PY }, { name: 'Queue, Terraform', lang: 'hcl', code: TF }, { name: 'Backpressure, Go', lang: 'go', code: GO }]} />
+
+</Beat>
+
+<Beat show="dead" title="Give up, but keep the evidence">
+
+A message that can never succeed is a **poison message**. Trying it again is pointless, and in a queue with strict order it stops everything behind it.
+
+So count the tries. After three, move the message to a **dead-letter queue**: a second queue that nobody works from. The line moves on, and the message is still there to be studied. When the bug is mended, send it back.
+
+Don’t give up after one try, though. Plenty of failures are bad luck, and the second try works.
+
+<Book id="eip" ch="Dead Letter Channel">
+
+Hohpe and Woolf give the messaging system a place for messages it can’t deliver, so that they’re neither lost nor in the way. They keep that separate from messages that arrive but make no sense to the receiver. Today’s dead-letter queues usually collect both.
+
+</Book>
+
+Strict order has a price as well. First in, first out sounds like the natural rule, but one worker at a time is slow. Most work only needs order **within a group**, such as the messages about one order. The groups can then run side by side.
+
+</Beat>
+
+<Beat show="pressure" title="When the line is too long">
+
+An order that waits twenty seconds misses its courier. At that point a longer queue is no kindness.
+
+<Callout title="How long will it wait?">
+Messages in line ÷ messages handled a second.
+</Callout>
+
+**Backpressure** means telling the sender to slow down. Give the queue a limit and refuse new messages when it’s full. The sender still has choices: try later, show an honest delay, drop the unimportant.
+
+<Real name="Amazon" href="https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/">
+
+Amazon’s engineers write that a queue-based system has two modes. With no backlog it’s fast, and once it falls behind, the delay can take a very long time to clear. So they watch the **age** of messages, and move old ones aside so that fresh ones get through. They also say that pushing back isn’t right everywhere: for shop orders, they would rather accept them and let the backlog build.
+
+</Real>
+
+<Book id="sre" ch={22}>
+
+Google’s chapter on cascading failures gives the reason to keep queues short. A server with a long queue spends its effort on requests whose callers have already left. Refusing early costs less than answering late.
+
+</Book>
+
+</Beat>
+
+<Beat show="now" title="Four numbers on the wall">
+
+Priya writes the queue’s settings on one page, each with its reason. A queue also holds names and addresses, so she limits who may read it, and has the messages encrypted.
+
+Inkwell uses Amazon SQS. RabbitMQ, Google Cloud Tasks and a plain table in the database do the same job at different sizes.
+
+The next malformed order arrives in June. It fails three times, and fifteen seconds after it was sent an alarm rings. Theo mends the program before lunch and sends the order back. The other 2,129 never knew.
+
+</Beat>

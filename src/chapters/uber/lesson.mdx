@@ -1,0 +1,130 @@
+---
+summary: Find the nearest van among thousands that keep moving, promise it to one reader, and survive the moment everybody asks.
+level: Advanced
+minutes: 50
+objectives:
+  - Keep moving positions apart from facts that must not be lost
+  - Search a map by opening a few cells
+  - Promise one van to one reader, even with two servers matching
+related: [geohashing-and-quadtrees, transactions, idempotency, sharding, message-queues]
+sources:
+  - { title: 'Uber: How Uber matches riders with drivers', url: 'https://www.uber.com/us/en/marketplace/matching/' }
+  - { title: 'Uber: H3, a hexagonal hierarchical spatial index', url: 'https://www.uber.com/us/en/blog/h3/' }
+  - { title: 'H3: introduction', url: 'https://h3geo.org/docs/' }
+  - { title: 'PostgreSQL: Transaction Isolation', url: 'https://www.postgresql.org/docs/current/transaction-iso.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { SQL, TS, PY } from './code'
+
+<Beat show="promise" title="Two readers, one van">
+
+Inkwell’s newest idea is a van with the week’s popular books already on board. Tap a button, and one of them is at your door within the hour.
+
+On the first Saturday van 12 stops outside a reader’s house in Leeds. Four streets away another reader has been watching the same van on her map. It came closer for six minutes. Now it’s driving off.
+
+“Which of them did we promise?” asks Mara.
+
+“Both,” says Theo.
+
+</Beat>
+
+<Beat show="needs" title="What it has to do">
+
+**Uber** is the best-known service of this shape. Somebody asks, somebody nearby says yes, and both watch a map until they meet. Inkwell delivers a book where Uber drives a passenger, and most of the design is the same.
+
+A reader should get an answer within seconds. A van must never be promised twice. The map may be a few seconds behind.
+
+The courier runs in 200 cities with 40 vans each. They make 60 trips an hour in every city, 12 hours a day: 144,000 trips, or 1.7 a second. At 1 KB each that’s 53 GB a year. A laptop could keep up.
+
+The map is the heavy part. Every van reports its position every 10 seconds, and every open map searches again every 5. When a festival hall empties, 17,000 phones do that at once.
+
+</Beat>
+
+<Beat show="cells" title="Don’t ask every van">
+
+Measuring the distance to all 8,000 vans for each search would be 27 million sums a second. So the city is cut into [cells](/learn/geohashing-and-quadtrees), and the service keeps a list of vans for each. A search opens the reader’s cell and its eight neighbours. If it finds too few vans, it opens the next ring.
+
+The size matters. With tiny cells, a search opens dozens of empty ones. With huge cells, it opens a few and then compares every van in town. Two kilometres suits 40 vans in a city.
+
+Inkwell uses squares because they’re easy to work out. Uber built [H3](https://h3geo.org/docs/), which is open source and uses hexagons. All six neighbours of a hexagon are equally far away. A square has near ones at its sides and further ones at its corners.
+
+</Beat>
+
+<Beat show="facts" title="Two kinds of fact">
+
+A position is worth something for ten seconds. Then the next one replaces it. So positions live in memory, and only the **newest** report per van is kept. If that machine dies, the vans fill a new one within ten seconds.
+
+This also settles what to do in a flood. If reports queue up and are handled in order, the map shows where vans were some minutes ago. A van’s old report can be thrown away as soon as a newer one arrives.
+
+A trip is different. It’s a promise with a price, so it goes in a relational database and stays there. The tables are split by city, because a van in Leeds never serves Rotterdam.
+
+<Book id="sdi2" ch={2}>
+
+Xu and Lam design a map of nearby friends in the same way. The latest place of each person sits in a cache, where an entry expires if it isn’t renewed. The history goes to a separate store, since nobody needs it to draw the map.
+
+</Book>
+
+</Beat>
+
+<Beat show="claim" title="Promise it once">
+
+On that Saturday two servers each looked for a free van. Both found van 12, and both wrote down a booking. Each was right when it looked.
+
+The cure is to make looking and booking one step. The server asks the database to **claim** the van *if it’s still free*. The database changes the row for one of them and tells the other that no row matched. The loser tries its next van.
+
+The claim lasts 20 seconds. If the driver says no, or the server dies, the van becomes free again without anyone tidying up. This is a <Term is="A lock that ends by itself after a set time, so that a crashed owner can’t hold it for ever.">lease</Term>.
+
+<CodeTabs label="Claim a van, find a van" tabs={[{ name: 'Claim', lang: 'sql', code: SQL }, { name: 'Next van', lang: 'ts', code: TS }, { name: 'Cells', lang: 'python', code: PY }]} />
+
+<Book id="ddia" ch={7}>
+
+Kleppmann calls this family of bugs lost updates: two clients read, decide and write, and one of them overwrites the other. Among his cures is a write that only happens if the value is still what you read. That’s our claim.
+
+</Book>
+
+</Beat>
+
+<Beat show="batch" title="Wait a moment, drive less">
+
+Giving each reader the nearest van sounds best. But the first reader may take the only van that’s close to the second, and then another van crosses the whole city.
+
+So matching waits a few seconds, gathers everyone who has asked and every free van, and picks the pairs that work best **together**. It also counts how long people have waited. Otherwise somebody at the edge of town would lose every round.
+
+<Real name="Uber" href="https://www.uber.com/us/en/marketplace/matching/">
+
+Uber says that in its early days it matched a rider with the closest driver at once. Now it waits a few seconds and looks at the nearby riders and drivers in one batch, because that makes the average wait shorter for everybody.
+
+</Real>
+
+<Callout title="It pays in vans">
+In this chapter’s lab, batching cuts the driving per trip from about five kilometres to three. Then 35 vans do the work of 50.
+</Callout>
+
+</Beat>
+
+<Beat show="whole" title="The night the festival ends">
+
+The rest you’ve met before. The card is approved when the reader asks and charged when the book arrives, with the trip’s number as the [idempotency key](/learn/idempotency), so a repeated message can’t charge twice. Payments, messages to phones and the day’s figures all read trip events from a [queue](/learn/message-queues). Prices and shop pages sit in a cache. Positions don’t need one, since they’re already in memory.
+
+Priya asks what breaks first. The location service does, when a hall empties. Then vans report less often and phones search less often, and booking carries on. Next is the largest city, which can outgrow its part of the database. It can be moved to a machine of its own. If a matching server dies, its claims run out.
+
+She watches three numbers: how old the positions are, how long readers wait, and how many vans were promised twice. The third should be nought.
+
+</Beat>
+
+<Beat show="shop" title="Still a shop">
+
+The novelist finishes her reading at twenty to ten, and the hall empties into the rain. The numbers climb, bend and come down again. Van 12 goes to one reader.
+
+Once there was a single computer under Theo’s desk, and a newsletter could stop it. Now there are machines in Leeds, Rotterdam and Singapore, and most of them exist because something went wrong on a Friday.
+
+Mara isn’t looking at the numbers. She’s reading the order that came in at 21:52: one copy of *The Salt Orchard*, paperback, £9.99. Somebody would like a book. The shop finds it, packs it and sends it.
+
+It’s still a shop.
+
+</Beat>

@@ -1,0 +1,121 @@
+---
+summary: Why a true measurement can mislead, and how to measure what a reader waits.
+level: Intermediate
+minutes: 40
+objectives:
+  - Find the waiting that a report left out
+  - Choose between a test that waits for answers and one that doesn’t
+  - Report percentiles that match what people feel
+related: [load-stress-spike-soak-and-breakpoint-tests, capacity-laws, sla-slo-sli, timeouts-retries-and-tail-latency]
+sources:
+  - { title: 'wrk2, a constant-rate load generator, Gil Tene', url: 'https://github.com/giltene/wrk2' }
+  - { title: 'Open Versus Closed: A Cautionary Tale, Schroeder, Wierman and Harchol-Balter', url: 'https://www.usenix.org/conference/nsdi-06/open-versus-closed-cautionary-tale' }
+  - { title: 'Grafana k6 documentation: Open and closed models', url: 'https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/open-vs-closed/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY, SH } from './code'
+
+<Beat show="claim" title="Ten times faster">
+
+Theo finds a new library for looking up prices. Its page has a graph: 1 millisecond against 10. He runs the same benchmark on his own laptop, gets the same graph, and puts the library live on Tuesday.
+
+By Thursday Mara has nine emails. They all say that the price sometimes hangs before it appears.
+
+“It’s ten times faster,” says Theo. “I measured it.” “Then measure what they’re measuring,” says Mara.
+
+</Beat>
+
+<Beat show="average" title="The crowd in the average">
+
+The new library answers in a millisecond. But every eight seconds or so it stops for 0.6 seconds to rebuild an index, and whoever turns up then has to wait.
+
+The **average** hides this, because a few bad waits are shared out among thousands of good ones. The **median**, the reader in the middle, hides it completely.
+
+A **percentile** says how the unlucky fared. The 99th percentile, or p99, is the time that 99 in 100 readers beat. A page that makes twenty lookups will meet a 1-in-100 wait about one time in five, so “1 in 100” isn’t rare.
+
+Percentiles don’t add up the way averages do. You can’t take four servers’ p99s and average them. Keep the counts, as a <Term is="Counts of how many answers fell into each range of times.">histogram</Term>, and merge those.
+
+</Beat>
+
+<Beat show="waiting" title="A very patient test">
+
+So Theo looks up the p99 in his benchmark. It says 1.5 ms, and that’s stranger still.
+
+His test has one connection. It sends a request, waits for the answer, then sends the next. This is a **closed loop**. When the library stops, the test stops as well. It records one slow answer and then thousands of quick ones.
+
+Readers are strangers. New ones arrive whether or not earlier ones have been answered. That’s an **open loop**, and during a stop it keeps adding people to the queue.
+
+A closed loop also can’t show overload. Ask it what the old library can take and it settles at 100 a second, 10 ms each, and looks content. Send 120 readers a second and the queue grows until they give up.
+
+<Book id="ddia" ch={1}>
+
+Kleppmann makes this point where he describes performance: queues cause much of the delay at high percentiles, so a load generator has to keep sending without waiting for answers. One that waits keeps the queues shorter than they would really be.
+
+</Book>
+
+</Beat>
+
+<Beat show="omission" title="The requests that weren’t sent">
+
+Theo gives the test a timetable: 40 requests a second, like the shop. It still says 1.5 ms.
+
+The connection can’t send while it’s waiting. Requests that fall due during the stop go out in a burst afterwards, and each starts its clock as it leaves. The library is quick again by then, so they all look quick. The time they spent waiting to be sent isn’t in the report.
+
+<Callout title="Coordinated omission">
+The test and the system slow down together, so the worst waits are the ones nobody records.
+</Callout>
+
+<Real name="wrk and wrk2" href="https://github.com/giltene/wrk2">
+
+Gil Tene changed the well-known tool wrk to fix this in his version, wrk2. Its notes explain that when each connection waits for a reply, the tool ends up avoiding measurement in exactly the slow periods. wrk2 keeps to a constant rate and counts from the time each request should have been sent.
+
+</Real>
+
+</Beat>
+
+<Beat show="clock" title="Start the clock when it was due">
+
+There are two honest ways out. Never let one request wait for another, as strangers don’t. Or keep your few connections, and start each clock at the moment the timetable says.
+
+A longer test doesn’t help. It meets more stops and more quick answers, in the same proportion.
+
+<CodeTabs label="An honest benchmark" tabs={[{ name: 'Python', lang: 'python', code: PY }, { name: 'TypeScript', lang: 'ts', code: TS }, { name: 'Shell', lang: 'sh', code: SH }]} />
+
+Closed loops aren’t wrong everywhere. Two hundred staff sharing one tool really do wait for it before they ask again. Pick the loop that matches the people.
+
+<Real name="Schroeder, Wierman and Harchol-Balter" href="https://www.usenix.org/conference/nsdi-06/open-versus-closed-cautionary-tale">
+
+Their 2006 paper compares open and closed models of the same systems and finds that they can behave very differently under the same load. It asks people who build test tools to say which kind theirs is.
+
+</Real>
+
+</Beat>
+
+<Beat show="others" title="Right answers, wrong questions">
+
+There are plenty of other ways to be misled. Ask for one book over and over and you’ve measured a cache. Space requests evenly and you’ve removed the bunching that makes queues; real readers clump. Stop after three seconds and you may miss the trouble altogether.
+
+So while a test runs, **look at the system**. Is its processor busy? Is it the test machine that’s tired?
+
+<Book id="sysperf" ch={12}>
+
+Gregg’s chapter is about this habit. He warns that it’s easy to test one thing, measure another and announce a third. His remedy is to analyse the system during the benchmark, until you can say what limited the result. If you can’t name the limit, you don’t yet know what the number means.
+
+</Book>
+
+</Beat>
+
+<Beat show="decision" title="What the readers would choose">
+
+Theo runs the honest test on both. At the shop’s 40 lookups a second, the old library keeps 99 in 100 readers under about 40 ms. The new one lets 1 in 100 wait half a second. He puts the old one back.
+
+It isn’t a verdict for ever. The old library can’t pass 100 a second, and the shop is growing. He writes the rate next to the result, with a note to look again before 60.
+
+Then he answers all nine emails himself.
+
+</Beat>

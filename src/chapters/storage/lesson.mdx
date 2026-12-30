@@ -1,0 +1,112 @@
+---
+summary: Keep data when disks die, and give each kind of data a home that suits how it’s used.
+level: Starter
+minutes: 40
+objectives:
+  - Rebuild a dead disk from the others, and say when you can’t
+  - Choose a RAID level from room, safety and write speed
+  - Tell block, file and object storage apart by what they allow
+related: [availability, databases-and-dbms, disaster-recovery, cdn]
+sources:
+  - { title: 'A Case for Redundant Arrays of Inexpensive Disks, Patterson, Gibson and Katz', url: 'https://www2.eecs.berkeley.edu/Pubs/TechRpts/1987/5853.html' }
+  - { title: 'Amazon S3: Data protection', url: 'https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html' }
+  - { title: 'HDFS Architecture', url: 'https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/HdfsDesign.html' }
+  - { title: 'Amazon EBS: What is it?', url: 'https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { PY, TS, SH } from './code'
+
+<Beat show="noise" title="It makes a noise">
+
+The server in the Leeds warehouse has started to click. It’s a small, regular sound, like a pen. Theo puts his ear to the case and then stands very still.
+
+On that disk are 2 TB of cover pictures, the paperwork for every order, and the database. There’s one of it.
+
+“Is it meant to do that?” asks Mara. He’s already looking for an empty disk.
+
+</Beat>
+
+<Beat show="parity" title="Four disks that act as one">
+
+The copy finishes at 4 a.m. and the disk dies on Thursday. Theo won’t do that again, so he builds the next one from several disks that behave as a single one. That’s **RAID**: a redundant array of independent disks.
+
+Data is cut into blocks and spread over the disks. In each row, one block holds a **check**, also called parity. It’s the XOR of the others. If a disk dies, each of its blocks can be worked out from the rest of its row, while the shop carries on reading.
+
+<CodeTabs label="Checks and stores" tabs={[{ name: 'Parity', lang: 'python', code: PY }, { name: 'Two kinds of write', lang: 'ts', code: TS }, { name: 'Linux', lang: 'bash', code: SH }]} />
+
+</Beat>
+
+<Beat show="levels" title="Pick what to give up">
+
+The ways of arranging blocks are called **levels**. RAID 0 only spreads the data, so it’s fast and one dead disk ruins it. RAID 1 keeps full copies. RAID 5 adds one check per row, and RAID 6 adds two. RAID 10 spreads data over pairs of copies.
+
+Checks save space and slow down small writes. To change one block, RAID 5 reads the old block and the old check, then writes both again: four disk operations for one. RAID 6 needs six. RAID 10 needs two, and gives up half the space.
+
+</Beat>
+
+<Beat show="rebuild" title="The day the array is weakest">
+
+In June a disk dies in the warehouse, and the array keeps going. Theo fits a new one, and the rebuild begins. It must read every other disk from end to end. For a 12 TB disk at 150 MB a second, that’s 22 hours.
+
+All day, RAID 5 has nothing in reserve. If a second disk dies, or one block turns out to be unreadable, that row can’t be worked out. And the old disks are the same age, working harder than they have in months.
+
+RAID 6 is made for this day. Two checks can work out two missing blocks.
+
+<Callout title="RAID is not a backup">
+It protects against broken disks. Delete a file, and RAID deletes it from every disk at once.
+</Callout>
+
+</Beat>
+
+<Beat show="three" title="Blocks, files and objects">
+
+An array looks like one long row of numbered blocks. You carve it into **volumes**, each of which looks like a disk of its own. Next you choose how programs see them.
+
+**Block storage** hands over the raw volume. It’s quick, any part can be changed in place, and usually only one machine attaches it. Databases like that. **File storage** adds folders, names and locks. A box that shares files over the network is a **NAS**, <Term is="Network-attached storage. Machines mount it over a protocol such as NFS or SMB.">network-attached storage</Term>, and many machines can use it together.
+
+**Object storage** keeps whole things under a key, reached over HTTP. There’s no editing in the middle: you replace the object. In return it’s cheap, grows without limit as far as you’ll notice, and any server can reach it.
+
+<Real name="Amazon S3" href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html">
+
+S3 stores each object on several devices, and its standard classes spread it over at least three data centre groups. It’s designed for 99.999999999% durability a year. That covers broken machines. For a mistaken overwrite or delete, the same page points to versioning, which keeps the older versions.
+
+</Real>
+
+</Beat>
+
+<Beat show="hdfs" title="When one box isn’t enough">
+
+The click records reach 40 TB, and a job reads all of them every night. No single box reads that fast.
+
+**HDFS**, the Hadoop file system, cuts big files into large blocks and keeps each on several machines, three as a rule. One machine, the name node, remembers where they are. The job is sent to the machines that hold the blocks, so little crosses the network. Files can be added to and never edited in the middle.
+
+You have to run those machines all day, so many teams now keep such data in an object store and rent machines for the hour they need them. Inkwell does that.
+
+<Book id="ddia" ch={10}>
+
+Kleppmann compares two designs. Shared storage, like a NAS, relies on special hardware behind one door. HDFS spreads files over ordinary machines and expects some to be broken, so it keeps copies on others. Its cost per byte is low enough to keep raw data first and decide later what to do with it.
+
+</Book>
+
+</Beat>
+
+<Beat show="homes" title="Everything in its place">
+
+By July nothing shares a disk by accident. The database has a block volume. Paperwork, which Leeds and Rotterdam both edit, is in a shared folder on RAID 6. Covers and clicks are objects.
+
+Every night a copy goes to another building. It’s always a few hours out of date, and that’s the point.
+
+<Book id="sre" ch={26}>
+
+Google’s chapter on data integrity makes a sharp distinction: nobody wants backups, people want restores. Copies kept in step protect against broken machines. They don’t protect against bad software or a mistaken delete, so you also need older copies, and practice at bringing them back.
+
+</Book>
+
+Mara asks how he’d know if the backup had stopped working. Theo writes “restore one, every month” on the wall.
+
+</Beat>

@@ -1,0 +1,111 @@
+---
+summary: When one table outgrows one machine, cut it into pieces. The column you cut by decides everything that follows.
+level: Advanced
+minutes: 50
+objectives:
+  - Choose a key by looking at the questions people ask
+  - Recognise a hot shard, and say why more machines don’t cool it
+  - Move pieces to a new machine while the shop stays open
+related: [consistent-hashing, replication, indexes, distributed-transactions, database-federation]
+sources:
+  - { title: 'Herding elephants: Lessons learned from sharding Postgres at Notion', url: 'https://www.notion.com/blog/sharding-postgres-at-notion' }
+  - { title: 'PostgreSQL: Table Partitioning', url: 'https://www.postgresql.org/docs/current/ddl-partitioning.html' }
+  - { title: 'Vitess: Sharding', url: 'https://vitess.io/docs/reference/features/sharding/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, SQL, PY } from './code'
+
+<Beat show="full" title="The table that outgrew its machine">
+
+Theo has moved the orders to a bigger machine three times. There isn’t a bigger one to rent. The table needs 1,200 GB and the disk holds 500, so last year’s orders are on a loan disk held on with tape, or so he says.
+
+“Then use two machines,” says Mara.
+
+That’s the right answer. The next question is harder: which order goes where? By country, says Mara. By date, says Theo. Priya asks what people want to know about their orders.
+
+</Beat>
+
+<Beat show="cut" title="Two ways to cut">
+
+You can cut a table **vertically**: some columns, or some whole tables, move to another place. Gift notes are long and rarely read, so they go. That’s quick relief, and it ends when one table is too big by itself.
+
+Or you can cut it **horizontally**: some rows here, some rows there, all with the same columns. Each part is a **partition**. When the parts live on different machines they’re called **shards**, and the work is called sharding.
+
+The column that decides where a row goes is the **shard key**.
+
+</Beat>
+
+<Beat show="keys" title="By country, by month, by reader">
+
+**By list.** You write down which countries go where. It’s good for rules about where data may live. But almost half of Inkwell’s orders are from the UK, and a country can’t be shared between two machines.
+
+**By range.** January here, February there. Old months are easy to drop, and a report on one month reads one part. But every new order is in *this* month, so one machine does all the writing.
+
+**By hash.** Turn the reader’s number into another number that looks random, and use that. Neighbours are scattered, so the shares come out even. What you lose is order: you can’t ask for a range of them in one place.
+
+You can combine them, which is called **composite** partitioning. For example, hash the reader first, then keep each reader’s orders by date.
+
+<CodeTabs label="The key in code" tabs={[{ name: 'Find the piece (TypeScript)', lang: 'ts', code: TS }, { name: 'PostgreSQL partitions', lang: 'sql', code: SQL }, { name: 'Move a piece (Python)', lang: 'python', code: PY }]} />
+
+</Beat>
+
+<Beat show="ask" title="Who has to answer?">
+
+An even split isn’t enough. When reader 7 opens “my orders”, a split by month has to ask every machine, because hers could be in any month. With thousands of readers, every machine answers every page. Adding machines doesn’t help, since each one gets all the questions too.
+
+Split by reader, her page asks one machine. The report on a title now has to ask them all. That’s fine three times a second, and it wouldn’t be for a page everybody opens.
+
+**So choose the key from your busiest question**, and check that it also shares the work evenly.
+
+<Book id="ddia" ch={6}>
+
+Kleppmann follows the same two aims, sharing the load and finding the row again, through ranges and hashes. Then he turns to indexes, which are cut up as well. Either each machine indexes its own rows, and a search asks everybody, or the index itself is split by word, and one write may touch several machines.
+
+</Book>
+
+</Beat>
+
+<Beat show="hot" title="One reader who isn’t like the others">
+
+A news site begins to sell *The Salt Orchard* through one Inkwell account. It orders as much as all the other readers together. One reader number means one hash, one piece and one machine. That’s a **hot shard**. Theo adds two machines, and it stays hot, because the thing that’s too big can’t be moved in halves.
+
+So make it several. Add a small number to that account’s key, 0 to 3, and its orders land in four pieces. The price is paid when reading: its own list has to be collected from all four. Do this for the accounts that need it and nobody else.
+
+<Book id="sdi" ch={1}>
+
+Xu’s opening chapter calls this the celebrity problem, and puts it beside two others that arrive with sharding: moving data when a shard fills up, and joins that no longer work across machines. His suggestion for the last one is to store some facts twice.
+
+</Book>
+
+</Beat>
+
+<Beat show="move" title="Moving house with the shop open">
+
+Shards fill up, so data will have to move. If the rule is “hash, divide by the number of machines”, a new machine changes nearly every answer. [Consistent hashing](/learn/consistent-hashing) is one cure. The common one is simpler: cut the table into many more pieces than you have machines, never change that number, and keep a list of which <Term is="Also called a logical shard. A slice of the table that always moves as a whole.">piece</Term> is on which machine.
+
+Copying is work, and it falls on the machine that’s already busiest. Copy too fast and you cause the trouble you came to prevent. Start early, and go slowly.
+
+<Real name="Notion" href="https://www.notion.com/blog/sharding-postgres-at-notion">
+
+In 2021 Notion described splitting its PostgreSQL database by workspace, into 480 logical shards on 32 machines. They picked 480 because so many numbers divide it, which lets them add machines in small steps and stay even. During the move they wrote to both places, copied the old rows, and compared. One of their regrets is that they didn’t shard earlier, before the old database was under strain.
+
+</Real>
+
+</Beat>
+
+<Beat show="before" title="What you give up">
+
+Sharding buys room for more data and more writing, and a broken machine now hurts only part of the shop. The bill comes in small print. A join across shards becomes your code’s job. A change on two shards needs a [distributed transaction](/learn/distributed-transactions). And “this email is unique” can’t be checked by one machine, unless you split by email.
+
+<Callout title="Don’t shard to feel ready">
+Shard when size or writing is the limit and a bigger machine isn’t an answer. If reading is the limit, try an index, a cache or a replica first.
+</Callout>
+
+Inkwell splits by reader, into 48 pieces. The news site gets four of them. Country appears nowhere, and Mara takes it well. She’d only wanted to know which machine was hers.
+
+</Beat>

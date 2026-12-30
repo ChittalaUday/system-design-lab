@@ -1,0 +1,117 @@
+---
+summary: Decide which jobs share a machine, so that one busy or broken part doesn’t take the others with it.
+level: Intermediate
+minutes: 35
+objectives:
+  - Tell a layer in the code from a tier of machines
+  - Find the tier that is short of processors, and scale only that one
+  - Keep the database out of reach of the page machines
+related: [load-balancing, scalability, proxy, monoliths-and-microservices]
+sources:
+  - { title: 'Azure Architecture Center: N-tier architecture style', url: 'https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/n-tier' }
+  - { title: 'Presentation Domain Data Layering, Martin Fowler', url: 'https://martinfowler.com/bliki/PresentationDomainDataLayering.html' }
+  - { title: 'Stack Overflow: The Architecture, 2016 edition, Nick Craver', url: 'https://nickcraver.com/blog/2016/02/17/stack-overflow-the-architecture-2016-edition/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TF, SQL, TS } from './code'
+
+<Beat show="password" title="Forty-one files know the password">
+
+Theo adds a spring banner to the shop and makes a typo. The page fails, and the error message prints the line that failed. That line connects to the database. For twenty minutes, any reader who opens the spring page can read the database password.
+
+Theo fixes the typo in a minute. Changing the password takes until the evening, because it’s written in forty-one page templates.
+
+“Why does a banner need to know that?” asks Priya. It wanted to show how many copies of *Nine Small Rivers* were left.
+
+</Beat>
+
+<Beat show="layers" title="Three jobs on every page">
+
+Nearly everything the shop does is made of the same three jobs. **Presentation** draws the page and takes what the reader types. **Logic** applies the rules: is it in stock, does the discount count, may this person see this order. **Data** keeps the facts and finds them again.
+
+When code is sorted by job like this, each part is a <Term is="A way to group code by its job. Each layer uses the one below it.">layer</Term>. The rule that makes it work is direction. Presentation may ask logic, and logic may ask data. Nothing asks upwards.
+
+Layers cost nothing to run. You can have all three in one program on one laptop. Inkwell never had them: its banner drew a page, made a decision and opened the database, in one file.
+
+</Beat>
+
+<Beat show="two" title="Which jobs share a machine">
+
+Layers are about code. A <Term is="A group of machines that does one or more of the jobs, and can be sized and guarded on its own.">tier</Term> is about machines. The three layers can be spread over one tier, two, three or more. **N-tier** means “however many you chose”.
+
+**One tier** puts everything on a single machine, as the shop once did under Theo’s desk. There are no trips between machines and there’s one thing to look after. But all three jobs compete for the same processors, and when it stops, everything stops.
+
+**Two tiers** move the database to its own machine. That’s Inkwell today, and it’s also the classic office program: a desktop app that talks straight to a shared database. The data is safe from a busy web server now. The rules and the password still sit with the pages, though, on the machines that face the public.
+
+</Beat>
+
+<Beat show="three" title="A tier in the middle">
+
+**Three tiers** give logic its own machines too. The lab calls them rules machines, because that’s what they apply. The page machines can’t open the database. They can only ask the logic tier, which checks who’s asking and answers with what that reader may see.
+
+Moving the code isn’t enough on its own. The password has to leave the page machines, and the network has to refuse them in case it ever comes back.
+
+<CodeTabs label="Guard the way in" tabs={[{ name: 'Network', lang: 'hcl', code: TF }, { name: 'Database', lang: 'sql', code: SQL }, { name: 'Page', lang: 'ts', code: TS }]} />
+
+When each layer may only call the next one down, the layers are **closed**. If a layer may skip one, they’re **open**. Open is quicker for a simple read. It also means that the next change to the database has to look for callers in two places, and that there are two ways in to guard.
+
+<Book id="release" ch="Security">
+
+Nygard asks for least privilege: a process should hold only the rights it needs to do its job, so that whoever takes it over gains little. A page template needs to draw. It doesn’t need to read every customer.
+
+</Book>
+
+</Beat>
+
+<Beat show="rush" title="Add machines where the work is">
+
+In December Mara opens a gift finder. Few readers use it, but each search costs thirty times as much processor time as a normal page. With two tiers it would share its machines with the home page, and the home page would wait in line behind it.
+
+<Callout title="How many processors a tier needs">
+Requests a second × processor time for each one. Then add room to spare.
+</Callout>
+
+With three tiers the gift finder fills up the logic tier only. Theo adds two logic machines and leaves the rest alone. He can also buy different machines: small ones that draw pages, and larger ones with the memory that searches need.
+
+<Real name="Stack Overflow" href="https://nickcraver.com/blog/2016/02/17/stack-overflow-the-architecture-2016-edition/">
+
+In 2016, Stack Overflow ran nine main web servers and, behind them, a service tier of three. The heavy work of matching questions to tags lived there. Nick Craver explains that loading all that data nine times over would be a waste, that three copies were enough for safety, and that those machines had different hardware to suit the job.
+
+</Real>
+
+<Book id="sdi" ch={1}>
+
+Xu’s first chapter grows a site from one server, and the first cut it makes is this one: separate the machines that serve pages from the machine that holds the data. After that each side can grow at its own pace, provided the web servers keep nothing of their own.
+
+</Book>
+
+</Beat>
+
+<Beat show="trips" title="What the extra stop costs">
+
+Every tier adds a trip across the network. Inside one data centre that’s about a millisecond or less, which is little next to the work itself. It adds up when a page makes forty small requests instead of one good one.
+
+There’s more to run as well: more machines to update, more places to look when an order goes missing, and one more thing that must be up. If the middle tier only passes calls along to the database, you pay all of that and get very little.
+
+<Book id="micro" ch={1}>
+
+Newman points out another price. Tiers split a system by technology, but most changes are about the business. Adding one new fact about a book can touch the page, the logic and the data, so three tiers must change together. He uses that to argue for a different way to cut, which we’ll reach in [monoliths and microservices](/learn/monoliths-and-microservices).
+
+</Book>
+
+</Beat>
+
+<Beat show="now" title="What the shop does now">
+
+Inkwell runs three tiers. Two machines draw pages, four apply the rules and one keeps the data. The password is in one place, and it can be changed before lunch.
+
+A month later another banner breaks and prints its error to the world. It says that `logic.internal` didn’t answer in time. Nobody has to change anything but the banner.
+
+Mara wants to know if there will be a fourth tier. Theo says there will be when some job needs one, and not before.
+
+</Beat>

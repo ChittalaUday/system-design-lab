@@ -1,0 +1,107 @@
+---
+summary: Decide which machine holds which data, so that adding or losing one barely disturbs the rest.
+level: Intermediate
+minutes: 35
+objectives:
+  - Explain why “hash modulo N” falls over when N changes
+  - Place caches on a ring and even out their load
+  - Lose a cache without flooding the database behind it
+related: [caching, sharding, load-balancing, replication]
+sources:
+  - { title: 'Consistent Hashing and Random Trees, Karger and others (1997)', url: 'https://www.cs.princeton.edu/courses/archive/fall09/cos518/papers/chash.pdf' }
+  - { title: 'Dynamo: Amazon’s Highly Available Key-value Store', url: 'https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf' }
+  - { title: 'Consistent Hashing with Bounded Loads, Google Research', url: 'https://research.google/blog/consistent-hashing-with-bounded-loads/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import RingPreview from '@/components/structure/RingPreview'
+import Figure from '@/components/learning/Figure'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY, GO } from './code'
+
+<Beat show="four" title="Which cache has this book?">
+
+Inkwell’s covers, prices and reviews no longer fit in one cache, so Theo runs four. Every read now starts with a question: **which one has this key?** Every server that asks has to reach the same answer, without looking it up in a central list.
+
+Theo’s answer fits on one line. Turn the key into a number with a <Term is="A function that turns any text into a number that looks random but is always the same for the same text.">hash function</Term>, divide by the number of caches and use the remainder. `hash(key) % 4` always gives 0, 1, 2 or 3. It’s quick, even and needs no memory.
+
+</Beat>
+
+<Beat show="fifth" title="The day Theo added a fifth">
+
+Before Christmas he adds one more cache, to be safe. The formula becomes `% 5`, and nearly every remainder changes. Four keys in five now point at a cache that has never seen them. Those reads miss, all at once, and land on the database.
+
+The shop is down for twenty minutes, because of an improvement.
+
+<RingPreview client:visible />
+
+</Beat>
+
+<Beat show="ring" title="Put the caches on a ring">
+
+**Consistent hashing** gives each cache a hash as well. Picture all possible hashes as a circle. Keys and caches both sit on it, and **each key belongs to the first cache clockwise from it**.
+
+<Figure client:visible name="carousel" caption="Each slide belongs to the next stop round." />
+
+Add a cache, and it takes over only the stretch just before it. Every other key stays where it was. With N caches, adding one moves about 1 key in N + 1, and that is the least you could move and still give the new cache its share.
+
+</Beat>
+
+<Beat show="uneven" title="One position each isn’t enough">
+
+A few random points on a circle are never evenly spaced. One cache may own half the ring while another owns a sliver. And when a cache dies, everything it had goes to a single neighbour, which may then fall over too.
+
+So give every cache many positions, from a dozen to a few hundred. They are called **virtual nodes**. The stretches average out, and when a cache dies its keys scatter across all the others.
+
+<Callout title="How many positions?">
+With v positions per cache, a cache’s share typically strays from the average by about 1 ÷ √v. A hundred positions gives roughly 10%. Four times as many only halves it, and every one of them costs memory.
+</Callout>
+
+<Book id="sdi" ch={5}>
+
+Xu’s chapter builds the same ring step by step, and gives a measured feel for the trade: with 100 to 200 positions per machine, the spread between machines falls to somewhere around 5 to 10% of the average. More positions even things out further and take more memory to remember.
+
+</Book>
+
+</Beat>
+
+<Beat show="copy" title="Keep a second copy">
+
+Moving few keys is not the same as moving none. When one cache of four dies, about a quarter of reads miss. If the database can’t take a quarter of the traffic, that’s an outage.
+
+Store each key on its owner *and* on the next different cache clockwise. When the owner dies, the next cache clockwise becomes the owner, and it already has the data. The price is twice the memory.
+
+<Real name="Amazon Dynamo" href="https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf">
+
+Dynamo, the store behind Amazon’s shopping basket, places each item on a ring and copies it to the next machines clockwise. It skips positions that belong to a machine it has already used, so the copies really are on different machines. Cassandra took the idea from there.
+
+</Real>
+
+</Beat>
+
+<Beat show="hot" title="What it doesn’t solve">
+
+**One very popular key.** Consistent hashing evens out *keys*, not *requests*. If one key gets a third of all reads, whichever cache owns it gets them all. Copy that key to several caches, keep it in each app server’s own memory, or cap how much any one cache may take and pass the rest on.
+
+<Book id="ddia" ch={6}>
+
+Kleppmann makes the same warning about any scheme that hashes keys: it can’t help when all the reads are for *one* key. He also points out that “consistent” here has nothing to do with consistency between copies, and that many databases use a fixed set of slots instead.
+
+</Book>
+
+</Beat>
+
+<Beat show="agree" title="Everyone must compute the same number">
+
+<CodeTabs label="A hash ring" tabs={[{ name: 'TypeScript', lang: 'ts', code: TS }, { name: 'Python', lang: 'python', code: PY }, { name: 'Go', lang: 'go', code: GO }]} />
+
+<Callout title="Your language’s own hash can break this">
+Every program that uses the ring must compute the same number for the same key. Python’s built-in `hash()` gives strings a different value in each process unless you fix the seed, and Go’s `hash/maphash` picks a random seed too. Two services using them would disagree about where everything lives. Pick a named hash function and write it down.
+</Callout>
+
+Redis Cluster uses a close relative of the ring: a fixed set of 16,384 slots that are handed out to machines, so moving data means reassigning slots.
+
+</Beat>

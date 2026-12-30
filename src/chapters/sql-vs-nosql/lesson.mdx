@@ -1,0 +1,102 @@
+---
+summary: Decide table by table, from what each one needs, and put a number beside the decision.
+level: Intermediate
+minutes: 35
+objectives:
+  - Tell a load that needs many machines from one that needs a bigger one
+  - Find the rules and joins you’d have to rebuild if you moved
+  - Defend a choice with a measured limit and a price
+related: [sql-databases, nosql-databases, acid-and-base, sharding]
+sources:
+  - { title: 'Amazon DynamoDB: Differences between relational and NoSQL', url: 'https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/SQLtoNoSQL.WhyDynamoDB.html' }
+  - { title: 'Amazon DynamoDB: Transactions, how it works', url: 'https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html' }
+  - { title: 'MongoDB manual: Transactions', url: 'https://www.mongodb.com/docs/manual/core/transactions/' }
+  - { title: 'Notion: Sharding Postgres at Notion', url: 'https://www.notion.com/blog/sharding-postgres-at-notion' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { SQL, TS } from './code'
+
+<Beat show="move" title="Everything must go">
+
+The new store has been counting visits for a month without a murmur. Theo has drawn a diagram. On the left is the old SQL server, with an arrow out of every table. On the right is a NoSQL cluster, with an arrow in.
+
+“It’s faster,” he says, “and it grows.”
+
+Priya looks at it for a while. She points at the lowest arrow, the one marked orders and stock. “Which table?” she asks. “And why that one?”
+
+</Beat>
+
+<Beat show="differ" title="What really differs">
+
+Neither kind is faster in general. On one small machine, fetching a record by its key takes about as long in either. What differs is how they **store** data, who checks its **shape**, which **questions** you can ask, how they **grow**, and how they keep **several changes** together.
+
+So “which is better?” has no answer. “What does this table need?” usually has one.
+
+<Book id="sdi" ch={1}>
+
+Xu treats a relational database as the sensible default. He lists the cases for something else: very low response times, data with no relations in it, a need only to store and fetch whole objects, or an enormous amount of data. It’s a useful test. If a table matches none of them, leave it alone.
+
+</Book>
+
+</Beat>
+
+<Beat show="schema" title="No schema means many schemas">
+
+In SQL, a table has a <Term is="The list of columns, their types and their rules.">schema</Term>, and a row that doesn’t fit is refused. Changing it can mean touching every row.
+
+Many NoSQL stores take whatever you send. That’s handy for reviews, where one has a photo and another has stars alone. It also means that every shape you’ve ever written is still in there.
+
+<Book id="ddia" ch={2}>
+
+Kleppmann points out that “schemaless” is misleading. The code that reads the data still expects something. He prefers to ask **when** the shape is checked: as it’s written, or as it’s read. One finds mistakes early. The other lets old and new records live side by side.
+
+</Book>
+
+</Beat>
+
+<Beat show="growth" title="The wall, and which table hits it">
+
+A SQL database usually has one server that takes every write. You can buy a bigger one, up to a point. You can add copies for reading. But each write still goes through one <Term is="The file a database writes to first, in order, so that it can recover after a crash.">log</Term>, in turn.
+
+At a hundred times today’s size, Inkwell would make about 45,000 writes a second. In our lab one log takes 20,000. And 40,000 of those writes are clicks.
+
+NoSQL clusters spread writes by key, so more machines take more writes. There’s a cost: each write is usually kept on three machines, so it’s about three times the work.
+
+SQL can be split over machines too. It’s work you have to do yourself, or buy.
+
+<Real name="Notion" href="https://www.notion.com/blog/sharding-postgres-at-notion">
+
+When Notion outgrew one PostgreSQL server, they didn’t change database. They split their biggest tables across many PostgreSQL servers, by workspace, because people mostly work inside one workspace at a time. They also moved the tables tied to those as well, since a transaction only holds within one server.
+
+</Real>
+
+</Beat>
+
+<Beat show="race" title="The rules you’d have to rebuild">
+
+In SQL, taking a copy from stock and saving the order is one transaction. Both happen or neither does.
+
+As two separate writes, that promise is gone. Two readers can both see “1 left” and both buy it. A server can crash between the writes and leave money taken for a book nobody will pack.
+
+Several NoSQL databases do offer transactions now, DynamoDB and MongoDB among them. They cost more than plain writes: DynamoDB does two for every record in the transaction. MongoDB’s manual says they shouldn’t replace a good design. They don’t bring back joins, either. When Mara asks for sales by publisher, someone has to write that join by hand.
+
+<CodeTabs label="One order, both ways" tabs={[{ name: 'SQL', lang: 'sql', code: SQL }, { name: 'DynamoDB, TypeScript', lang: 'ts', code: TS }]} />
+
+</Beat>
+
+<Beat show="choose" title="One arrow">
+
+<Callout title="How to choose">
+Stay with SQL if rows have rules between them, if people keep asking new questions, or if the load fits one machine. Move a table if its writes or its size won’t fit, and it’s always asked for in the same way.
+</Callout>
+
+Clicks go. They’re most of the writes, nothing joins them, and losing one hurts nobody. Orders and stock stay. Baskets and reviews could live in either, so they stay as well, because moving is work.
+
+Theo redraws the diagram with one arrow, and writes “40,000 a second” beside it. Priya pins it to the wall.
+
+</Beat>

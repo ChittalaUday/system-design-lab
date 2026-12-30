@@ -1,0 +1,106 @@
+---
+summary: Even when nothing is broken, keeping distant copies in step costs time. Decide where that time is worth spending.
+level: Advanced
+minutes: 40
+objectives:
+  - Read a PACELC label and say what it means on an ordinary day
+  - Choose N, W and R, and predict what each choice costs
+  - Explain why overlapping quorums still aren’t the same as one copy
+related: [cap-theorem, replication, consensus-quorums-and-clocks, latency-numbers-and-estimation, nosql-databases]
+sources:
+  - { title: 'Consistency Tradeoffs in Modern Distributed Database System Design, Daniel Abadi', url: 'https://www.cs.umd.edu/~abadi/papers/abadi-pacelc.pdf' }
+  - { title: 'Dynamo: Amazon’s Highly Available Key-value Store', url: 'https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf' }
+  - { title: 'Apache Cassandra: Read repair', url: 'https://cassandra.apache.org/doc/latest/cassandra/managing/operating/read_repair.html' }
+  - { title: 'Amazon DynamoDB: Read consistency', url: 'https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, CQL, PG } from './code'
+
+<Beat show="slow" title="The cable is fine, and it’s slow">
+
+The link to Rotterdam has worked for a month. After the day it was cut, Priya made every write wait until Rotterdam had it too. Nothing has been lost since.
+
+Then *The Salt Orchard* comes out in paperback, and orders pile up. A checkout makes eight small writes, one after another. Each now takes about 15 ms instead of 1. For all that time the order holds the book’s stock row, so one title can sell about eight copies a second.
+
+“But nothing’s broken,” says Mara. Theo has looked everywhere. She’s right.
+
+</Beat>
+
+<Beat show="far" title="Distance is a bill you pay every time">
+
+A signal in glass covers about 200 km in a millisecond. Real cables wander, and every router on the way adds a little. Between Inkwell’s two sites a question and its answer take 15 ms. Faster servers won’t change that.
+
+Waiting for a distant copy once is nothing. Waiting eight times in a row, while others queue behind you, is a slow shop.
+
+You can stop waiting. Then Leeds says “sold” before Rotterdam knows, and for a few milliseconds a reader in Rotterdam can see the old number.
+
+</Beat>
+
+<Beat show="letters" title="The other half of CAP">
+
+[CAP](/learn/cap-theorem) only talks about the days when the network is cut. Daniel Abadi pointed out what that leaves out, and gave it a name you can use as a checklist: **PACELC**.
+
+<Callout title="PACELC">
+If there’s a **P**artition, choose **A**vailability or **C**onsistency. **E**lse, choose **L**atency or **C**onsistency.
+</Callout>
+
+So a system gets two labels. In his paper, Abadi puts Dynamo, Cassandra and Riak, as they come, at **PA/EL**: they answer in a cut, and they answer quickly on other days. BigTable and HBase are **PC/EC**: they’d rather refuse, and they’d rather wait.
+
+Treat the labels as defaults. Many of these products let you choose again for each request, and products change.
+
+</Beat>
+
+<Beat show="quorum" title="Wait for some, not all">
+
+Between “wait for everyone” and “wait for no one” there’s a dial. Keep **N** copies. A write waits for **W** of them. A read asks and waits for **R**.
+
+If W + R is more than N, the two groups can’t avoid each other. Some copy the reader asks has the last confirmed write. A group chosen this way is a <Term is="Enough members to make a decision count. Here: enough copies that any two groups share one.">quorum</Term>.
+
+You always wait for the slowest member of the group, so *where* the copies are matters as much as how many. With two of three in Leeds, a write that waits for two never crosses the sea.
+
+<Book id="ddia" ch={5}>
+
+Kleppmann sets out the same sum, then spends longer on how it lets you down: writes that reach only some copies and are never undone, two writes at once, a new value read by one person and missed by the next. His advice is to treat W and R as a way to tune how often you see old data, and not as a guarantee.
+
+</Book>
+
+</Beat>
+
+<Beat show="backwards" title="Overlap isn’t the whole promise">
+
+Here’s the case people miss. W is 2, R is 2, N is 3. A sale is being saved. It has reached copy A, and B and C will have it shortly.
+
+One reader’s question meets A, and she sees 41 left. A moment later another reader asks B and C, and sees 42. The number went up. Nobody broke the rule: the write wasn’t confirmed yet, so neither reader was owed it. It still isn’t how a **single copy** behaves, which is what [linearizable](/learn/cap-theorem) means.
+
+The cure is that a reader who finds a new value **passes it on** before showing it. Then the next reader has to meet it. That’s a second trip whenever the copies disagree.
+
+<Real name="Apache Cassandra" href="https://cassandra.apache.org/doc/latest/cassandra/managing/operating/read_repair.html">
+
+Cassandra does this by default and calls it blocking read repair. When a quorum read finds copies that disagree, it updates the ones it asked before it replies, so that two quorum reads in a row don’t go back in time. You can turn it off for a table, and its documentation says what you lose.
+
+</Real>
+
+Even then, reading “1 left” and writing “0 left” are two steps, and somebody can come in between. Taking the last copy needs a single step that checks and writes together.
+
+</Beat>
+
+<Beat show="each" title="A setting for each question">
+
+Priya writes down the questions the shop asks its database, and what each may cost. A sale waits for two copies. A stock check waits for two and passes on what it finds. A book’s page asks one copy, the nearest, and may be a moment behind.
+
+Checkout is back to about 15 ms. The price is written underneath: for the first few milliseconds, a sale exists only in Leeds.
+
+<CodeTabs label="Choosing how long to wait" tabs={[{ name: 'Quorum read (TypeScript)', lang: 'ts', code: TS }, { name: 'Cassandra', lang: 'sql', code: CQL }, { name: 'PostgreSQL', lang: 'ini', code: PG }]} />
+
+<Book id="sdi" ch={6}>
+
+Xu’s key-value store starts from the same three numbers. He uses them as a design conversation: small R for fast reads, small W for fast writes, and overlap when the answer has to be current. In an interview or a meeting, saying which one you’d pick, and for which data, is worth more than naming a product.
+
+</Book>
+
+</Beat>

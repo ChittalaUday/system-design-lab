@@ -1,0 +1,109 @@
+---
+summary: Six different causes make the same slow page while every graph looks calm. A few measurements tell them apart.
+level: Advanced
+minutes: 45
+objectives:
+  - Work out how large a connection pool should be
+  - Spot a full part that an average hides
+  - Tell six similar causes apart with two or three measurements
+related: [capacity-laws, languages-and-runtimes, caching, storage, observability]
+sources:
+  - { title: 'About pool sizing, HikariCP', url: 'https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing' }
+  - { title: 'The USE method, Brendan Gregg', url: 'https://www.brendangregg.com/usemethod.html' }
+  - { title: 'Pressure stall information, Linux kernel documentation', url: 'https://docs.kernel.org/accounting/psi.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, SQL, SH } from './code'
+
+<Beat show="forty" title="Everything is at 40%">
+
+The spring catalogue went in on Monday. Since then a page takes over a second, and it used to take 58 milliseconds.
+
+Theo has five graphs on the wall, and all of them sit at 40%. “We’ve got room everywhere,” he says. “It can’t be slow.”
+
+“I’ve just used it,” says Mara. “It’s slow. Which of those do I pay for?”
+
+</Beat>
+
+<Beat show="trace" title="Follow one page">
+
+Priya leaves the graphs alone. She follows a page through the shop and writes down each wait. This record is called a **trace**.
+
+The longest part is waiting for a connection. The shop keeps a **pool** of 16 open connections to the database, and each page borrows one. All 16 are out.
+
+Theo has found it, then: the pool is too small. He makes it four times as large, and the page still takes 1.2 seconds.
+
+Look at the last line of the trace. The database takes 156 ms where it used to take 37, so every page keeps its connection four times as long. **A full pool is often a symptom.** Something behind it is slow.
+
+</Beat>
+
+<Beat show="pool" title="How large a pool should be">
+
+Sometimes the pool really is the cause, and Little’s law gives its size. 100 pages a second, each holding a connection for 45 ms, keep 4.5 in use. A pool of 4 can never catch up. A pool of 16 has plenty of room for a rush.
+
+So why not 200, and never think about it again? Because a pool also limits how much the database does at once. When a newsletter brings 120 readers together, a large pool lets them all in. They want the same <Term is="Something only one of them may hold at a time, so that two can’t change the same thing at once.">lock</Term>, and passing it on gets slower as the crowd grows. The rush ends, and the jam stays.
+
+<Real name="HikariCP" href="https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing">
+
+The authors of this Java connection pool argue for small ones. As a starting point they pass on a formula from the PostgreSQL project: twice the number of cores, plus the number of disks that work at once. They’d rather have a few dozen connections and requests that queue for them than a connection for everyone. Then you test, since every workload differs.
+
+</Real>
+
+</Beat>
+
+<Beat show="memory" title="Ninety per cent sounds good">
+
+Back to the slow database. It keeps the pages it uses most in memory, and goes to the disk for the rest. Today 90% of lookups are found in memory. That sounds fine, until you hear that last week it was 99.5%.
+
+Count what’s left over. Out of 1,000 lookups the disk used to get 5, and now it gets 100. The new catalogue no longer fits in the memory the database was given. The machine has more, and nobody changed the setting. That’s what the 40% on the memory graph was trying to say.
+
+<Book id="sysperf" ch={7}>
+
+Gregg treats memory as a system that spills into others. When there’s too little for the data in regular use, the memory graph isn’t where you notice. You see a busier disk and slower programs, so he looks at both together.
+
+</Book>
+
+</Beat>
+
+<Beat show="disk" title="The wrong unit, the wrong average">
+
+The disk is full, while its graph says 40%. The graph counts megabytes, and this disk also has a limit on **operations**: 500 a second. Small reads use those up long before the megabytes.
+
+A processor can hide the same way. One core at 100% and three at 20% average 40%. If one job can only run on one core, it’s stuck, and the average looks relaxed. A graph drawn every five minutes hides a jam of ten seconds, too.
+
+<Callout title="Three questions for every part">
+How busy is it? Is anything waiting for it? Did anything fail? The second one finds most slow days.
+</Callout>
+
+<Book id="sysperf" ch={2}>
+
+Those three questions are Gregg’s USE method: utilisation, saturation and errors, asked of every resource in turn. It includes parts made of software, such as pools and locks. The point of a list is that you also check the parts you didn’t suspect.
+
+</Book>
+
+</Beat>
+
+<Beat show="network" title="Many short trips">
+
+One cause leaves no part full at all. Say a page asks for each price separately, 40 times, and the database has moved to a data centre 8 ms away. That’s 320 ms on the wire, with a connection held throughout.
+
+Each question is quick, so a list of slow questions shows nothing. Count how many there are for one page.
+
+<CodeTabs label="Take the measurements" tabs={[{ name: 'Pool wait', lang: 'ts', code: TS }, { name: 'Database', lang: 'sql', code: SQL }, { name: 'Machine', lang: 'bash', code: SH }]} />
+
+</Beat>
+
+<Beat show="table" title="Two or three measurements">
+
+You don’t need every tool. The trace says which part got slow. One or two more questions say what that part is waiting for. Then make **one change**, and measure the same thing again.
+
+Theo puts the pool back to 16 and gives the database more of the memory it already had. A page takes 58 ms.
+
+“And what do I pay for?” asks Mara. “Nothing,” says Priya. “But we’d like four new graphs.”
+
+</Beat>

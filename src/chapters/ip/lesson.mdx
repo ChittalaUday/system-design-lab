@@ -1,0 +1,95 @@
+---
+summary: Give every machine an address, and share out ranges so that networks can be joined and can grow.
+level: Starter
+minutes: 30
+objectives:
+  - Read a range such as 10.0.1.0/26 and say what it holds
+  - Predict where a router sends a packet
+  - Plan addresses that never need changing
+related: [osi-model, dns, tcp-and-udp, proxy]
+sources:
+  - { title: 'RFC 1918: Address Allocation for Private Internets', url: 'https://www.rfc-editor.org/rfc/rfc1918' }
+  - { title: 'RFC 4632: Classless Inter-domain Routing', url: 'https://www.rfc-editor.org/rfc/rfc4632' }
+  - { title: 'RFC 8200: Internet Protocol, Version 6', url: 'https://www.rfc-editor.org/rfc/rfc8200' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY, GO } from './code'
+
+<Beat show="same" title="Two printers, one address">
+
+Inkwell now has a shop, an office and a small warehouse. Theo joins the three networks on a Thursday, so that an order can print its own label in the warehouse.
+
+The first label comes out in the office, on nobody’s desk in particular. So does the second.
+
+“It’s going to `10.0.0.20`,” says Theo. “That’s the warehouse printer.” It is. It’s also the office printer. Each site was set up by a different person, and all three picked the same numbers.
+
+</Beat>
+
+<Beat show="packet" title="An address on every packet">
+
+Data crosses a network in small pieces called **packets**. Each one carries the address it came from and the address it’s going to. The rules for this are the **Internet Protocol**, or IP.
+
+Between networks sit <Term is="A machine that joins networks and passes packets on towards their destination.">routers</Term>. A router reads the destination, looks in its table and passes the packet one step closer. No router knows the whole route. If two places use the same address, it can only guess right by luck.
+
+There are two versions in use. **IPv4** addresses are 32 bits, written as four numbers: `10.0.1.7`. That allows about 4.3 billion, and they have run out. **IPv6** addresses are 128 bits, written in hexadecimal: `2001:db8::7`. They won’t run out, but moving everyone over has taken decades and both are still needed.
+
+</Beat>
+
+<Beat show="bits" title="What the slash means">
+
+A router can’t list every machine in the world, so it works with **ranges**. In `10.0.1.0/26`, the slash says that the first 26 bits are fixed. Any address that starts with those 26 bits is in the range.
+
+<Callout title="Size of a range">
+Addresses = 2 to the power of (32 − prefix). Every bit you add to the prefix halves the range.
+</Callout>
+
+A /26 leaves 6 bits, so 64 addresses. In most networks two can’t be given to machines: the first names the network, and the last reaches everyone on it at once. That leaves 62.
+
+<Book id="kurose" ch={4}>
+
+Kurose and Ross explain why ranges matter beyond the office. An internet provider can announce one short prefix for thousands of customers, and the rest of the world needs one line in its tables instead of thousands. The scheme that allows any prefix length is called CIDR.
+
+</Book>
+
+</Beat>
+
+<Beat show="longest" title="The longest match wins">
+
+Often more than one range contains the address. The router picks the one with the **longest prefix**, because it’s the most specific. So you can send a big range one way and make a small exception inside it.
+
+The range `0.0.0.0/0` fixes no bits at all, so it matches everything. It’s the **default route**: where to send a packet when nothing better is known.
+
+<CodeTabs label="Working with ranges" tabs={[{ name: 'Python', lang: 'python', code: PY }, { name: 'TypeScript', lang: 'ts', code: TS }, { name: 'Go', lang: 'go', code: GO }]} />
+
+</Beat>
+
+<Beat show="nat" title="Private inside, public outside">
+
+`10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16` are set aside as **private**. Anyone may use them, and no router on the internet will carry them. That’s why everyone’s home and office looks alike.
+
+To reach the outside, the office router swaps each private address for its own **public** one, and swaps it back on the reply. This is <Term is="Network address translation.">NAT</Term>. It’s how a building full of laptops shares a single public address.
+
+Addresses also differ in how long they last. A laptop is lent a **dynamic** address when it joins, by a service called DHCP. A printer or a server that others must find gets a **static** one.
+
+<Real name="Amazon VPC" href="https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html">
+
+When you create a private network on AWS, you choose its range and split it into subnets. AWS keeps five addresses in every subnet for itself: the first four and the last. A /28 there holds 11 machines, not 14, so tiny subnets cost more than they look.
+
+</Real>
+
+</Beat>
+
+<Beat show="plan" title="A plan that lasts">
+
+On Friday evening Theo renumbers all three sites, by hand, once. This time each range has an empty neighbour of the same size. When the warehouse doubles, its /27 becomes a /26 and no machine has to change.
+
+Mara asks why so much of the grid is empty. “Because I never want to do this again,” says Theo.
+
+Private addresses cost nothing. Leaving gaps is the cheapest thing in this whole course.
+
+</Beat>

@@ -1,0 +1,107 @@
+---
+summary: Notice a failure that nobody reports, and find its cause with few questions and a small bill.
+level: Advanced
+minutes: 40
+objectives:
+  - Turn a silent failure into a number with an alarm on it
+  - Find a cause by splitting counts and opening one trace
+  - Choose what to collect, and what to throw away
+related: [sla-slo-sli, timeouts-retries-and-tail-latency, chaos-tests-and-safe-deploys, message-queues]
+sources:
+  - { title: 'OpenTelemetry: Signals', url: 'https://opentelemetry.io/docs/concepts/signals/' }
+  - { title: 'OpenTelemetry: Sampling', url: 'https://opentelemetry.io/docs/concepts/sampling/' }
+  - { title: 'Dapper, a Large-Scale Distributed Systems Tracing Infrastructure', url: 'https://research.google/pubs/dapper-a-large-scale-distributed-systems-tracing-infrastructure/' }
+  - { title: 'Prometheus: Metric and label naming', url: 'https://prometheus.io/docs/practices/naming/' }
+  - { title: 'W3C Trace Context', url: 'https://www.w3.org/TR/trace-context/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, SQL, YAML } from './code'
+
+<Beat show="green" title="Everything is fine, except the orders">
+
+A reader writes to say her book hasn’t come. Mara looks: paid on Tuesday, never packed. She finds another, then six more. All of them paid. None of them reached Leeds.
+
+Theo opens the dashboard. Processors are calm, disks have room, and there are no errors anywhere. “It says we’re fine,” he says.
+
+“Ask it how many orders we’ve lost,” says Mara. It can’t say. Nobody ever asked it to count that. Priya counts by hand all evening: about 1 order in 500.
+
+</Beat>
+
+<Beat show="outcome" title="Decide what “worked” means">
+
+Each service reported on itself, and each was happy with its own part. The order fell between two of them.
+
+So start at the reader’s end. An order worked if the warehouse has it. Priya compares the orders placed with the orders received, a minute later. Whatever is missing has failed, even if no program noticed.
+
+<Callout title="Alarm on the harm">
+Wake somebody when readers are being hurt. Use everything else to find out why.
+</Callout>
+
+<Book id="sre" ch={6}>
+
+This chapter separates what is broken from why it’s broken, and wants alarms on the first. It suggests four things to watch for any service: how long requests take, how many there are, how many fail, and how full the system is. It also warns that people stop trusting an alarm that rings for nothing.
+
+</Book>
+
+</Beat>
+
+<Beat show="three" title="Three kinds of evidence">
+
+A **metric** is a number counted over time. It’s cheap, it’s quick to draw and it can ring an alarm. It can’t tell you about any one order.
+
+A **log** is a line written when something happens. It can tell you about one order, if the line carries the order number. Write lines as named fields rather than sentences, so that a machine can count them.
+
+A **trace** follows one request through every service. Each step is a <Term is="One timed piece of work in a trace, such as a database call. It knows which piece of work started it.">span</Term>. The first service gives the request a number, and every call passes it on in a header.
+
+You usually move from the first to the last: how many, which kind, then what happened to this one.
+
+</Beat>
+
+<Beat show="split" title="Split until something stands out">
+
+123 lost orders say little. Split them. By place, they’re spread evenly, so it isn’t a place. By server, 5 and 6 lose far more than the others.
+
+It’s tempting to stop there and restart both. But two machines rarely go wrong in the same way by chance, so ask what they share. Both run release 42. By payment, gift cards are far out in front. One trace of a lost order shows it stopping in Payments, after the charge.
+
+Three questions, and only one suspect explains all three answers.
+
+<Book id="micro" ch={10}>
+
+Newman argues that with many small services you can’t predict every question you’ll need to ask. Watching a fixed set of graphs covers the failures you’ve met before. **Observability** is how well you can work out what’s going on inside from what the system gives out, including for a failure you’ve never seen.
+
+</Book>
+
+</Beat>
+
+<Beat show="labels" title="The label that costs more than the shop">
+
+Theo wants to split by reader next time. Then he’d see at once who is affected.
+
+Each label on a metric multiplies the number of <Term is="One measurement for one exact combination of labels, stored as its own line over time.">series</Term>. Six servers make six times as many. Readers make thousands of times as many, and the bill follows. The number of different values is called **cardinality**. Prometheus’s own guide says not to use user IDs or email addresses as labels.
+
+Put the reader and the order number in logs and traces. There, a value costs one field in one record. Leave out card numbers and addresses altogether.
+
+</Beat>
+
+<Beat show="sampling" title="Keep the ones that went wrong">
+
+A trace of every request is a lot of data, and almost all of it says that things went well. So you **sample**.
+
+**Head sampling** decides at the start, by chance. It’s cheap, and it throws away 99 in 100 of the rare failures along with everything else. **Tail sampling** holds each trace until the end, then keeps the slow and the failed. You pay for the holding, and something must know that the request failed. For a silent loss, that’s the comparison from before.
+
+<CodeTabs label="From silence to evidence" tabs={[{ name: 'Record it, TypeScript', lang: 'ts', code: TS }, { name: 'Notice it, SQL', lang: 'sql', code: SQL }, { name: 'Keep it, YAML', lang: 'yaml', code: YAML }]} />
+
+<Real name="Google’s Dapper" href="https://research.google/pubs/dapper-a-large-scale-distributed-systems-tracing-infrastructure/">
+
+Google’s paper reports that tracing every request made a web search cluster’s average latency 16% worse, so the first version kept about 1 trace in 1,024, chosen by chance. That suited its busiest services, where anything interesting happens often. The authors note that quieter services could miss important events that way.
+
+</Real>
+
+The gift card bug takes ten minutes to fix. Priya’s comparison stays, with an alarm at 1 in 1,000. It has rung twice since, and both times somebody knew before the first reader wrote in.
+
+</Beat>

@@ -1,0 +1,131 @@
+---
+summary: Bring news to an open page without being asked, and survive the day every page reconnects at once.
+level: Intermediate
+minutes: 45
+objectives:
+  - Choose between polling, long polling, Server-Sent Events and WebSockets
+  - Work out the memory for a million open connections
+  - Keep quiet connections alive, find dead ones, and stop a reconnect storm
+related: [tcp-and-udp, publish-subscribe, timeouts-retries-and-tail-latency, load-balancing]
+sources:
+  - { title: 'RFC 6202: Long polling and streaming in HTTP', url: 'https://www.rfc-editor.org/rfc/rfc6202' }
+  - { title: 'HTML Standard: Server-sent events', url: 'https://html.spec.whatwg.org/multipage/server-sent-events.html' }
+  - { title: 'RFC 6455: The WebSocket Protocol', url: 'https://www.rfc-editor.org/rfc/rfc6455' }
+  - { title: 'Instant messaging at LinkedIn: persistent connections on one machine', url: 'https://www.linkedin.com/blog/engineering/archive/instant-messaging-at-linkedin-scaling-to-hundreds-of-thousands-' }
+  - { title: 'Real-time messaging at Slack', url: 'https://slack.engineering/real-time-messaging/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { SERVER, PAGE, SOCKET, LONG } from './code'
+
+<Beat show="asking" title="Where’s my parcel?">
+
+Mara loves the new parcel page. It shows the courier moving across a map. Readers leave it open all afternoon.
+
+The page asks the shop for news every second, for everyone. A hundred thousand open pages make a hundred thousand questions a second, and the answer is nearly always no.
+
+“Couldn’t we tell them when something happens?” she asks.
+
+</Beat>
+
+<Beat show="hold" title="Long polling: wait before you answer">
+
+Asking again and again is **polling**. Ask less often and it’s cheap, but the news is late.
+
+In **long polling** the shop doesn’t answer at once. It holds the question until there’s news, or until about 30 seconds pass. The page takes the answer and asks again.
+
+It’s quick, and it works wherever HTTP works. But every message costs a whole new request, with all its headers. A held question also takes up memory, and news that arrives between two questions must be kept somewhere.
+
+</Beat>
+
+<Beat show="stream" title="Server-Sent Events: an answer that never ends">
+
+With **Server-Sent Events**, or SSE, the page asks once and the shop keeps the answer open. Each piece of news is a few more lines of text.
+
+It’s still HTTP, so sign-in and proxies mostly work as before. The browser has it built in as `EventSource`. If the connection drops, it reconnects by itself and says which message it saw last, so the shop can send what she missed.
+
+<CodeTabs label="Parcel news" tabs={[{ name: 'SSE server', lang: 'ts', code: SERVER }, { name: 'SSE page', lang: 'ts', code: PAGE }, { name: 'WebSocket', lang: 'ts', code: SOCKET }, { name: 'Long polling', lang: 'ts', code: LONG }]} />
+
+It goes one way, and it carries only text. Over old HTTP/1.1, a browser allows only a few connections to one site, so a reader with many tabs gets stuck. HTTP/2 shares one connection between them.
+
+<Book id="hpbn" ch="Server-Sent Events (SSE)">
+
+Grigorik shows how little there is to the format, and why that’s a strength. He warns that proxies which don’t know it may hold the text back in a buffer. Encrypting the connection keeps them out of it.
+
+</Book>
+
+</Beat>
+
+<Beat show="both" title="WebSocket: both sides talk">
+
+Then readers want to write to the courier. A <Term is="A lasting connection on which either side can send a message at any time, in text or binary. It starts as an HTTP request.">WebSocket</Term> starts as an HTTP request that asks to switch. After that it’s one line, open both ways, with only a few extra bytes on each message.
+
+It’s the natural choice for chat, games and editing a document together.
+
+In exchange, you lose what HTTP did for you. Reconnecting, catching up, limits and sign-in checks on each message are yours to write. Every proxy you run has to support it.
+
+</Beat>
+
+<Beat show="choose" title="Which one to use">
+
+If news can be half a minute late, poll. Caches can help, and nothing has to stay open.
+
+If news goes only to the page, use SSE. If the page talks back a lot, use a WebSocket. Keep long polling for networks where the others don’t get through.
+
+<Book id="sdi" ch={12}>
+
+Xu goes through the same choices for a chat system and settles on WebSocket, because messages go both ways. He keeps plain HTTP for sign-up, profiles and the rest.
+
+</Book>
+
+</Beat>
+
+<Beat show="quiet" title="The price of staying open">
+
+Each open connection holds memory. Say 20 KB. A million pages then need 20 GB before anything is said.
+
+Two things go wrong quietly. **Proxies cut silent lines**, often after a minute. And when a phone enters a tunnel, nobody tells the shop, which goes on keeping a **dead connection**.
+
+One small message cures both. A **heartbeat** every 15 seconds keeps the proxy content. If two go unanswered, the shop closes the line.
+
+<Real name="LinkedIn" href="https://www.linkedin.com/blog/engineering/archive/instant-messaging-at-linkedin-scaling-to-hundreds-of-thousands-">
+
+LinkedIn’s messaging began with Server-Sent Events, because they work over ordinary HTTP. The team met one limit after another: the queue for new connections, the number of open files, then memory. They measured about 20 KB for each encrypted connection. With those limits raised, one machine held 100,000 in production.
+
+</Real>
+
+</Beat>
+
+<Beat show="storm" title="Everyone comes back at once">
+
+On Friday a server crashes. Its 250,000 pages all try again a second later. Greeting each one costs far more than sending it news, so a queue forms. People give up and knock again, while the servers are still greeting those who left.
+
+The crashed server returns. The storm doesn’t stop.
+
+<Callout title="Wait a random time">
+After a lost connection, wait a random time, and let the longest possible wait grow with each failure.
+</Callout>
+
+Then leave room. If five servers share the load, any four must be able to hold it.
+
+<Book id="release" ch="Stability Antipatterns">
+
+Nygard calls this a **dogpile**: many machines doing the same thing at the same moment, after a restart or on the hour. A system sized for its steady load can be too small to start up again. His cure is chance, too.
+
+</Book>
+
+</Beat>
+
+<Beat show="now" title="What the shop does now">
+
+The parcel page uses SSE. Notes to the courier are rare, so they go as ordinary requests. Five servers hold a million pages, and a [broker](/learn/publish-subscribe) passes each piece of news to all of them, because any one may hold the right reader.
+
+The price is servers with a memory. You can’t restart one without moving 200,000 people, so Theo empties it slowly first. A new server gets no share of the old connections, only of the new ones.
+
+And the bestseller chart? It still polls, every five minutes. Nobody has complained.
+
+</Beat>

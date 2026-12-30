@@ -1,0 +1,131 @@
+---
+summary: Keep an up-to-date list of which servers are running, and find out quickly when it’s wrong.
+level: Intermediate
+minutes: 35
+objectives:
+  - Explain what a service registry does and who keeps it right
+  - Work out how long callers go on using a dead server
+  - Survive a registry that’s down, or mistaken
+related: [dns, load-balancing, circuit-breaker, clustering]
+sources:
+  - { title: 'Netflix Eureka wiki: client and server communication', url: 'https://github.com/Netflix/eureka/wiki/Understanding-eureka-client-server-communication' }
+  - { title: 'Netflix Eureka wiki: peer to peer communication', url: 'https://github.com/Netflix/eureka/wiki/Understanding-Eureka-Peer-to-Peer-Communication' }
+  - { title: 'Kubernetes: Service', url: 'https://kubernetes.io/docs/concepts/services-networking/service/' }
+  - { title: 'Kubernetes: Pod lifecycle', url: 'https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/' }
+  - { title: 'Envoy: Service discovery', url: 'https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/service_discovery' }
+  - { title: 'Istio: Architecture', url: 'https://istio.io/latest/docs/ops/deployment/architecture/' }
+  - { title: 'RFC 2782: DNS SRV records', url: 'https://www.rfc-editor.org/rfc/rfc2782' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, YAML, DNS } from './code'
+
+<Beat show="wiki" title="The page was right on Tuesday">
+
+Checkout needs to know what’s in stock, so it asks the stock service. The stock service runs on four servers. Their addresses are on a wiki page, and checkout’s settings are copied from it.
+
+That worked while servers lived for years. Now a program starts extra ones at lunchtime and stops them at night. Each new version replaces them all. Every new server gets a new address.
+
+On Friday half of checkout’s calls go nowhere. Two servers on the page are gone, and two new ones sit idle. “Who updates the page?” asks Mara. Theo had thought it was Priya.
+
+</Beat>
+
+<Beat show="registry" title="Let the servers keep the list">
+
+No person can keep up with this, so the list becomes a service too. A **service registry** is a small database of who is running now, and where.
+
+Each stock server reports to it when it starts, and again every few seconds. That report is a <Term is="A small message sent at regular intervals to show that the sender is still alive.">heartbeat</Term>. If a server goes quiet for too long, the registry drops it. Checkout asks the registry for the list, keeps a copy, and calls the servers directly.
+
+Finding each other this way is called **service discovery**.
+
+<Book id="ddia" ch={6}>
+
+Kleppmann meets the same question with data that’s split over many machines: a request arrives, and something has to know which machine to send it to. He compares letting any node pass it on, using a routing layer, and making the client aware. Whichever you pick, everyone has to agree on a list that keeps changing. Many systems hand that job to a coordination service such as ZooKeeper.
+
+</Book>
+
+</Beat>
+
+<Beat show="enrol" title="Who puts a server on the list">
+
+With **self-registration**, the server signs itself in and sends its own heartbeats. It needs no other machinery. But every program, in every language, has to contain that code.
+
+With **third-party registration**, something that already watches the servers does it for them. The program doesn’t know the list exists. A platform that starts and stops servers is well placed to do this, since it’s the first to know.
+
+<Real name="Kubernetes" href="https://kubernetes.io/docs/concepts/services-networking/service/">
+
+You give a group of pods one name, called a Service. Kubernetes keeps a list of the pods behind it and updates it whenever that set changes. A pod that fails its readiness check is taken off. Programs find the Service by looking up its name in DNS.
+
+</Real>
+
+</Beat>
+
+<Beat show="who" title="Who reads the list">
+
+In **client-side discovery**, checkout holds the list and picks a server itself. There’s no extra stop on the way, and checkout can avoid a server it knows is slow. Netflix’s Eureka works like this.
+
+In **server-side discovery**, checkout calls one fixed address. A load balancer there holds the list and picks. Checkout stays simple, and the balancer becomes one more thing on the path of every call.
+
+DNS can do a small version of either. Its weakness is old answers: a program may look a name up once, at start, and never ask again.
+
+<CodeTabs label="Finding the stock service" tabs={[{ name: 'By hand', lang: 'ts', code: TS }, { name: 'Kubernetes', lang: 'yaml', code: YAML }, { name: 'DNS', lang: 'txt', code: DNS }]} />
+
+</Beat>
+
+<Beat show="late" title="The list is always a little old">
+
+A server that crashes can’t say so. The registry waits for a few missed heartbeats, and then checkout has to fetch the new list. Until both have happened, checkout keeps calling a dead address.
+
+<Callout title="How long a dead server is used">
+Time to notice, plus time to tell everyone. With heartbeats every 3 seconds, two allowed to go missing, and a fetch every 4, that’s about 10 seconds.
+</Callout>
+
+You can shorten both, and each costs messages. You can also drop a server after one missed heartbeat, but messages do get lost, and then healthy servers vanish from the list.
+
+So the caller must cope with a wrong list. If one address fails, it tries another. That covers the last few seconds.
+
+</Beat>
+
+<Beat show="silence" title="When the registry is the one that’s wrong">
+
+In November a network switch fails. Five of the six stock servers can’t reach the registry. They’re healthy, and checkout can reach them all.
+
+The registry drops all five. Every caller turns to the sixth, which falls over. One switch has stopped the shop.
+
+Priya changes two rules. If many servers go quiet at once, the registry suspects itself and drops nobody. If the registry doesn’t answer at all, callers keep the copy they have. An old list is mostly right, and an empty one is no use to anybody.
+
+<Real name="Netflix Eureka" href="https://github.com/Netflix/eureka/wiki/Understanding-Eureka-Peer-to-Peer-Communication">
+
+Eureka’s servers expect a heartbeat from each program every 30 seconds and remove it after 90 without one. If the share of heartbeats that arrive falls below 85%, they stop removing anything. Netflix calls this self-preservation. Its wiki warns that callers may then be given servers that no longer exist, and have to cope.
+
+</Real>
+
+</Beat>
+
+<Beat show="bye" title="Say goodbye first">
+
+The next rollout goes badly. All the old servers stop at once, the registry sees a crowd go quiet, and it keeps them all. Half of the list is dead, and it stays that way until Theo clears it by hand.
+
+Most servers don’t crash, though. They’re stopped on purpose, by the shop’s own tools. So now a server that’s about to stop **takes itself off the list**, keeps answering for 8 seconds while callers fetch the new one, finishes its work, and only then stops.
+
+<Book id="micro" ch={5}>
+
+Newman starts with plain DNS and shows where it falls short once instances come and go often. Then he looks at registries that were made for this, such as Consul, and at what a platform like Kubernetes gives you without any extra tool. He also points out that people need to find services too, and ought to draw on the same live information.
+
+</Book>
+
+</Beat>
+
+<Beat show="mesh" title="What the shop does now">
+
+The wiki page is gone. Each server reports every 3 seconds, and checkout fetches the list every 4. A crash costs a few slow calls, and a rollout costs none.
+
+When Inkwell has more services in more languages, it could move all of this out of the programs. In a **service mesh**, a small proxy sits beside each program and makes its calls: it holds the list, retries, and encrypts. A <Term is="The part that decides and hands out settings. The proxies that carry the traffic are the data plane.">control plane</Term> tells every proxy who is running. Istio works this way, with Envoy as its proxy.
+
+Theo counts the services. There are nine, in two languages. He leaves the mesh for another year.
+
+</Beat>

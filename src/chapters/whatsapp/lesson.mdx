@@ -1,0 +1,130 @@
+---
+summary: Carry a message from one phone to another, once and in order, even when the other phone is off for a week.
+level: Advanced
+minutes: 50
+objectives:
+  - Size a chat service from a few honest guesses
+  - Say what each tick promises, and what has to be true first
+  - Keep messages in order through crashes and lost connections
+related: [long-polling-websockets-sse, idempotency, message-queues, sharding, twitter]
+sources:
+  - { title: 'WhatsApp: Privacy Policy, undelivered messages', url: 'https://www.whatsapp.com/legal/privacy-policy' }
+  - { title: 'WhatsApp blog: 1 million is so 2011', url: 'https://blog.whatsapp.com/1-million-is-so-2011' }
+  - { title: 'Discord: How Discord Stores Billions of Messages', url: 'https://discord.com/blog/how-discord-stores-billions-of-messages' }
+  - { title: 'RFC 6455: The WebSocket Protocol', url: 'https://www.rfc-editor.org/rfc/rfc6455' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, GO, SQL } from './code'
+
+<Beat show="tunnel" title="A week in a tunnel">
+
+Inkwell’s readers want to talk to each other about books. Theo builds them a chat in a fortnight, and it works well on the office Wi-Fi.
+
+One reader digs railway tunnels for a living and spends a week at a time without a signal. He comes up on Friday to three messages. His friend had sent forty-one. The three that arrived include the answer to a question he never saw.
+
+“It says *sent* on her side,” says Mara. “Sent where?”
+
+</Beat>
+
+<Beat show="needs" title="What a chat has to do">
+
+An app like **WhatsApp** looks simple: write, send, see two ticks. Before drawing anything, the three of them write down what the shop’s version must do.
+
+The features are short. Readers chat in pairs and in groups of up to 200, send pictures, and see who’s online and what has been read. These are the **functional requirements**.
+
+The qualities take longer to agree, and they matter more. A message with a tick is never lost. It appears in the order it was written, in under half a second if both phones are connected. If one isn’t, the message waits up to 30 days. Several devices, search and notifications go on a list for later, because each would change the design.
+
+</Beat>
+
+<Beat show="sums" title="The sums on one page">
+
+Two million readers might write 40 messages a day each. That’s 80 million a day, or about 930 a second. Evenings are busier, so plan for five times that.
+
+A message with its IDs is about 200 bytes, so a day of text is 16 GB. That’s 5.8 TB a year, and three copies make 17.5 TB. One message in twenty carries a picture of 200 KB, and those come to 800 GB a day.
+
+So there are two systems here. One carries many tiny messages that must not be lost. The other carries a few large files that can take a moment.
+
+</Beat>
+
+<Beat show="path" title="A line that stays open">
+
+A web page asks and the server answers. In a chat the server has to speak first, so each phone keeps one connection open. A <Term is="A connection that starts as a web request and then stays open, so both sides can send at any time.">WebSocket</Term> does this. Phones that can’t use one fall back to asking again and again.
+
+A **gateway** checks who is calling and passes the phone to a chat server. With 500,000 phones online and 50,000 connections on each server, that’s 10 servers and 2 spare.
+
+The sender and the reader are usually on different servers. A small **directory** in memory remembers which server holds which phone. If it’s wrong or empty, nothing is lost, because phones report in again when they reconnect.
+
+</Beat>
+
+<Beat show="promise" title="Save first, then tick">
+
+Theo’s server gave a tick as soon as a message reached its memory. When it restarted, the messages were gone and the ticks weren’t.
+
+The new rule is to save the message, put it in the reader’s <Term is="The list of messages waiting for one reader. An entry leaves when the reader’s phone confirms it.">inbox</Term>, and only then give a tick. It costs about a tenth of a second.
+
+Ticks get lost too. A phone that sees none can’t tell whether the message or the tick went missing, so it sends again. That means the server sometimes gets a message twice, and the message’s **ID** is how it knows.
+
+<CodeTabs label="Send, save, confirm" tabs={[{ name: 'Phone', lang: 'ts', code: TS }, { name: 'Server', lang: 'go', code: GO }, { name: 'SQL', lang: 'sql', code: SQL }]} />
+
+<Callout title="What a tick means">
+Only promise what would survive your own crash.
+</Callout>
+
+<Real name="WhatsApp" href="https://www.whatsapp.com/legal/privacy-policy">
+
+WhatsApp’s privacy policy says that a message which can’t be delivered straight away is kept on its servers, encrypted, for up to 30 days. After that it’s deleted. Holding so many phones open is practical: in 2012 the company [showed one server](https://blog.whatsapp.com/1-million-is-so-2011) with over two million connections.
+
+</Real>
+
+</Beat>
+
+<Beat show="order" title="Whose order?">
+
+Theo sorts messages by the number the server gives them. It’s tidy, and it’s wrong for a message that had to be sent twice. The server numbers messages when they arrive, and this one arrived late.
+
+Phone clocks are worse, since one that’s two minutes fast puts the reply before the question.
+
+So each message carries two numbers. The **sender’s count** keeps one person’s messages in the order they wrote them, and the phone waits a few seconds if one is missing. The **server’s number** gives a group of 200 one shared order for messages from different people.
+
+<Book id="ddia" ch={11}>
+
+Kleppmann explains why resending and ordering pull against each other. If a message isn’t acknowledged, a broker delivers it again, and by then later messages may already have been handled. You can have both only by keeping track of position, as a log does, or by making the receiver put things back in order.
+
+</Book>
+
+</Beat>
+
+<Beat show="tables" title="Tables and calls">
+
+Messages are written all day, read one chat at a time and rarely joined to anything. Inkwell splits them across machines **by chat and month**, so that one read touches one place and no chat grows for ever in one spot. A <Term is="A database that groups rows by one key and keeps them sorted by another. Cassandra is one.">wide-column store</Term> suits that. Readers, chats and members stay in the relational database.
+
+A phone opens with ordinary web calls: list my chats, fetch a page of messages, join or leave a group. Sending and ticks go over the open line.
+
+<Real name="Discord" href="https://discord.com/blog/how-discord-stores-billions-of-messages">
+
+Discord first grouped messages in Cassandra by channel alone and found groups of over 100 MB, which made the database struggle. They added a time bucket of about ten days to the key.
+
+</Real>
+
+</Beat>
+
+<Beat show="whole" title="Everything around the message">
+
+**Pictures** go straight from the phone to file storage. The message holds only a link, and a [CDN](/learn/cdn) serves the file near the reader. **Last seen** comes from a small signal every 30 seconds. It lives in memory, and nobody minds if it’s half a minute old. **Read receipts** are messages too: one number per reader and chat, “read up to 502”. If a phone isn’t connected, Apple’s or Google’s **push** service wakes it.
+
+Priya then asks what breaks first. A dead chat server sends 50,000 phones to the others at once, so phones wait a random moment before they reconnect. Recent messages are cached, because most people open a chat to read the last page. Two gateways and three copies of each message mean no single machine can stop the chat.
+
+<Book id="sdi" ch={12}>
+
+Xu separates the chat servers, which must remember their connections, from the services around them, which needn’t. He gives each reader an inbox of their own for small groups, and explains why copying a message into every inbox stops making sense in very large ones.
+
+</Book>
+
+The tunnel reader comes up the next Friday. His phone buzzes for some time. There are 212 messages, and the first is the question.
+
+</Beat>

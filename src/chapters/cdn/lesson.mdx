@@ -1,0 +1,112 @@
+---
+summary: Keep copies near your readers, and change a picture everywhere without asking anyone to forget the old one.
+level: Starter
+minutes: 40
+objectives:
+  - Explain why distance slows a page down, and what a copy nearby saves
+  - Choose how long copies live, in cities and on phones
+  - Replace a file everywhere without swamping your own server
+related: [caching, dns, proxy, latency-numbers-and-estimation]
+sources:
+  - { title: 'RFC 9111: HTTP Caching', url: 'https://www.rfc-editor.org/rfc/rfc9111' }
+  - { title: 'MDN: Cache-Control', url: 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control' }
+  - { title: 'Cloudflare: Tiered Cache', url: 'https://developers.cloudflare.com/cache/how-to/tiered-cache/' }
+  - { title: 'Fastly: Getting started with purging', url: 'https://www.fastly.com/documentation/guides/full-site-delivery/purging/getting-started-with-purging/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { HEAD, TS, SH } from './code'
+
+<Beat show="sydney" title="Three seconds of grey boxes">
+
+A bookseller in Sydney writes to say she loves the shop, and that it’s very slow.
+
+Theo opens a book page in Leeds. It’s there before he has let go of the mouse. The server is almost idle. He asks the bookseller for a recording, and watches grey boxes sit where the covers should be. One second. Two. Nearly three.
+
+“So buy a bigger server,” says Mara.
+
+“It isn’t busy,” says Theo. “It’s far away.”
+
+</Beat>
+
+<Beat show="trips" title="The distance is paid ten times">
+
+A signal takes about 0.285 seconds to get from Sydney to Leeds and back. That sounds bearable. But a page isn’t one trip. The phone has to connect, agree on keys, ask for the page, find the cover mentioned in it and ask for that. The cover then arrives in growing pieces, each waiting for the last to be confirmed.
+
+That’s about ten trips. From Leeds, ten short ones are nothing. From Sydney, they’re the whole wait.
+
+<Book id="hpbn" ch="Primer on Latency and Bandwidth">
+
+Grigorik separates how much a line can carry from how long a signal takes to cross it. We can keep adding capacity. The crossing time is bound by the speed of light, and we’re already close to it. If you can’t make the signal faster, the way left is to make the journey shorter.
+
+</Book>
+
+</Beat>
+
+<Beat show="copies" title="A copy round the corner">
+
+A **content delivery network**, or CDN, is a company with machines in many cities that keep copies of your files. Readers are sent to one nearby, often by [DNS](/learn/dns). Theo’s own server is now called the **origin**, and a city with copies is an **edge**.
+
+The first reader in Sydney still waits for the long trip, though it’s shorter than before: the edge already has a connection open to Leeds. Everyone after that gets the copy, until it runs out.
+
+So a CDN does two jobs. It cuts the distance, and it takes work off the origin. They aren’t always done by the same city. Sydney’s copies help Sydney’s readers. Copies in London, close to most of Inkwell’s readers, are what leave the server in Leeds with almost nothing to do.
+
+</Beat>
+
+<Beat show="kinds" title="Wait to be asked, or send ahead">
+
+What you’ve seen so far is a **pull** CDN. A city fetches a file when someone first asks, and forgets it later. You set it up once, and only popular things take up space. The price is a slow first visit.
+
+With a **push** CDN you upload every file ahead of time, and replace or remove it yourself. Nobody waits for a first fetch. In exchange, you pay to store things that may never be asked for, and keeping them up to date is your job. It suits large files that change on a schedule you know. Inkwell’s covers are many, small and mostly unpopular, so Theo picks pull.
+
+<Real name="Netflix Open Connect" href="https://openconnect.netflix.com/en/">
+
+Netflix runs its own CDN and pushes. It gives internet providers machines to put inside their networks, and fills them beforehand with content chosen for that place. New files and updates follow every night.
+
+</Real>
+
+</Beat>
+
+<Beat show="wrong" title="The cover that wouldn’t go away">
+
+For a week, Sydney is happy. Then somebody uploads the cover of *A Field Guide to Fog* for *The Salt Orchard*. Theo puts it right within the hour, and nothing changes. Every city has a copy that’s good for a day.
+
+He finds the button that clears a file from every city, called a <Term is="An order to the CDN to drop its copy of a file now, before the copy runs out.">purge</Term>, and presses it. Most readers now see the right cover. Some don’t, because their own phone kept the wrong one, and no button reaches a phone.
+
+<Callout title="You can’t recall a copy">
+The time you put on a file is a promise you can’t take back. Decide how long you can live with a mistake before you send it out.
+</Callout>
+
+</Beat>
+
+<Beat show="names" title="A new name for a new picture">
+
+Theo stops changing files. Each version of a cover gets a name of its own, made from its contents. Such a file can be kept for a year anywhere, because it will never differ. To change the cover, he changes the page that names it.
+
+The page itself has to be checked with the origin before each use. If the page is kept for a day, so is the mistake. And anything meant for one reader, such as a basket or an order, must never go into a copy that others share.
+
+<CodeTabs label="Saying how long, and making names" tabs={[{ name: 'Headers', lang: 'http', code: HEAD }, { name: 'TypeScript', lang: 'ts', code: TS }, { name: 'Shell', lang: 'bash', code: SH }]} />
+
+<Book id="sdi" ch={1}>
+
+Xu adds a CDN early while growing a small site to millions of users, and lists what to think about first: what it costs, how long files should live, what happens when the CDN itself is down, and how to replace a file. Giving files a version is one of his answers to the last.
+
+</Book>
+
+</Beat>
+
+<Beat show="cold" title="The day every copy is cold">
+
+In spring, Mara has all the covers redesigned. Each one has a new name, so no city has any of them, and every city asks Leeds for everything at once.
+
+That’s why Theo puts a **shield** in front: one more layer of copies that the cities ask first. The origin then sends each cover once, however many cities there are.
+
+A CDN has its price. You pay for what it sends. It’s one more company whose bad day becomes yours, so somebody should know how to serve pictures without it. And it helps little with a page that’s different for every reader. Cloudflare, Fastly, Akamai and Amazon CloudFront all sell the service, and differ in where their cities are.
+
+The bookseller writes again in May. She doesn’t mention speed. She’d like forty copies of *Nine Small Rivers*.
+
+</Beat>

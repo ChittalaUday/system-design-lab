@@ -1,0 +1,111 @@
+---
+summary: Keep every change instead of only the latest value, and work the value out whenever you need it.
+level: Advanced
+minutes: 40
+objectives:
+  - Rebuild a balance from its events, at any moment in its history
+  - Choose how often to save a snapshot
+  - Repair the damage from a bug by replaying, without side effects
+related: [event-driven-architecture, cqrs, transactions, databases-and-dbms]
+sources:
+  - { title: 'Event Sourcing, Martin Fowler', url: 'https://martinfowler.com/eaaDev/EventSourcing.html' }
+  - { title: 'The LMAX Architecture, Martin Fowler', url: 'https://martinfowler.com/articles/lmax.html' }
+  - { title: 'Event Sourcing pattern, Azure Architecture Center', url: 'https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY, SQL } from './code'
+
+<Beat show="number" title="A number with no story">
+
+Reader 88 writes in. Her points say 120 and she’s sure they should say 160. She has kept her receipts.
+
+Priya opens the points table and finds the number 120. That’s all there is. Each purchase, reward and return wrote over the number before it. She can’t show the reader she’s wrong, and she can’t show herself that the shop is right.
+
+“At the bank,” she says, “we’d never keep only the balance.”
+
+</Beat>
+
+<Beat show="list" title="Keep what happened">
+
+So the points service changes what it stores. It keeps each change as an **event**: earned 20, spent 50, returned a book. New events go on the end of the list. None is ever changed or deleted. The balance isn’t stored as a fact any more. It’s worked out.
+
+This is **event sourcing**: the list of events is the source of truth, and everything else is made from it. The list for one account is called its <Term is="All the events about one thing, such as one account, in order.">stream</Term>.
+
+A request to spend points is still checked first. The service works out the balance, sees whether there’s enough, and only then adds the event.
+
+<Book id="ddia" ch={11}>
+
+Kleppmann compares this to an accountant’s ledger. A mistake in the books isn’t rubbed out. A second entry puts it right, and both stay visible. He also separates a command, which can be refused, from an event, which is a fact once it’s written.
+
+</Book>
+
+</Beat>
+
+<Beat show="back" title="Work it out">
+
+To get the balance, start at zero and apply a rule to each event in order. Doing this from the start is called a **replay**. A stored result made this way, such as a table of balances, is a <Term is="A stored answer worked out from the events. It can be thrown away and made again.">projection</Term>.
+
+Stop early and you have the balance as it was on that day. That’s how Priya answers reader 88. She reads down the list and finds two returned orders, on dates the reader had forgotten.
+
+<CodeTabs label="Load a balance" tabs={[{ name: 'TypeScript', lang: 'ts', code: TS }, { name: 'Python', lang: 'python', code: PY }, { name: 'SQL', lang: 'sql', code: SQL }]} />
+
+</Beat>
+
+<Beat show="snap" title="Don’t read it all every time">
+
+Fifty events load in no time. A school that has bought books for years has thousands, and reading them for every page is slow.
+
+A **snapshot** is the balance saved after a certain event. To load, take the latest snapshot and read only what came after. Save them more often and loading gets quicker, but there’s more to store and more to remake.
+
+<Callout title="A snapshot is a copy">
+You must be able to delete every snapshot and lose nothing. If you can’t, it has become a second truth.
+</Callout>
+
+<Real name="LMAX" href="https://martinfowler.com/articles/lmax.html">
+
+LMAX runs a trading exchange whose main program keeps its state in memory and journals every input event. Fowler’s account says it takes a snapshot every night, in a quiet period. Restarting, with a recent snapshot and a day of events to replay, takes less than a minute.
+
+</Real>
+
+</Beat>
+
+<Beat show="wrong" title="When the code was wrong">
+
+In May, Theo finds a bug. Returned books have been adding points when they should take them away. The events are fine: they say *returned, 10*. The rule that reads them was wrong.
+
+He corrects the rule. The balances are still wrong, because the code starts from snapshots that the bad rule made. He deletes the snapshots and replays. Every balance comes right, for every day there has ever been. A shop that kept only the number couldn’t do that.
+
+Then four thousand readers get four thousand old emails. The handler that adds points also sends a message, and the replay ran it again. **A replay must not touch the outside world.** Keep emails and payments out of the code that works out state.
+
+</Beat>
+
+<Beat show="formats" title="Old events never go away">
+
+Events from years ago were written by code that no longer exists. Some count books, not points. You can’t rewrite them, so new code has to understand them. The usual way is to convert each old event to the new format as it’s read, which is called **upcasting**.
+
+If an event itself is wrong, because someone typed 500 for 50, a replay won’t help. Write a new event that corrects it.
+
+Personal data needs a plan before the first event. The law may say you must erase it. Keep names and addresses in an ordinary table and put only an account number in the events, or encrypt them with a key you can destroy.
+
+<Book id="ddia" ch={4}>
+
+This chapter explains why data tends to outlive the code that wrote it, and how to change a format so that new code can read old records. In most systems a migration eventually tidies the old records up. With event sourcing you’ve promised not to.
+
+</Book>
+
+</Beat>
+
+<Beat show="now" title="What the shop does now">
+
+Points, gift cards and stock are event-sourced. The catalogue isn’t. Nobody disputes a book’s page count, and a table with the latest value is far less work.
+
+Don’t mix this up with [event-driven architecture](/learn/event-driven-architecture). There, events are news passed **between** services. Here they’re how one service **remembers**. You can use either without the other.
+
+The gains are a full history, answers to questions nobody had thought of, and bugs that can be repaired backwards. The price is old formats to support, copies that lag behind, and awkward searches. “Which readers have over 500 points?” can’t be asked of a list of events. For that you need a separate view, and that’s the [next chapter](/learn/cqrs).
+
+</Beat>

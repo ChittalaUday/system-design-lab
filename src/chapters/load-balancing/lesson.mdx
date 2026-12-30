@@ -1,0 +1,116 @@
+---
+summary: Spread work across many servers, notice when one breaks, and keep serving.
+level: Starter
+minutes: 35
+objectives:
+  - Work out how much traffic a group of servers can take
+  - Choose a routing rule for the way your servers behave
+  - Keep a service within its limits after losing a server
+related: [scalability, clustering, proxy, circuit-breaker]
+sources:
+  - { title: 'The Tail at Scale, Dean and Barroso', url: 'https://research.google/pubs/the-tail-at-scale/' }
+  - { title: 'Site Reliability Engineering, chapter 20: Load Balancing in the Datacenter', url: 'https://sre.google/sre-book/load-balancing-datacenter/' }
+  - { title: 'NGINX: HTTP Load Balancing', url: 'https://docs.nginx.com/nginx/admin-guide/load-balancer/http-load-balancer/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import RoutingDemo from '@/components/learning/RoutingDemo'
+import Figure from '@/components/learning/Figure'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY, NGINX } from './code'
+
+<Beat show="second" title="Two servers, one front door">
+
+Inkwell’s second server arrives in a cardboard box. Theo plugs it in, copies the shop onto it and sits back. Nothing changes. Every reader still goes to the first server, because that’s the address they know.
+
+“So who sends people to the new one?” asks Mara.
+
+That job belongs to a **load balancer**. Readers connect to one address. Behind it, the balancer keeps a list of servers and passes each request to one of them. To a reader it looks like a single, large, reliable machine.
+
+<Figure client:visible name="pistons" caption="Press one down and the others carry its load." />
+
+It has three jobs:
+
+1. **Spread the work** so no server is swamped while another sits idle.
+2. **Notice trouble** and stop sending requests to servers that can’t answer.
+3. **Hide change**, so you can add, remove or update servers while people are shopping.
+
+</Beat>
+
+<Beat show="carry" title="How much can it carry?">
+
+A server has a number of <Term is="A process or thread that handles one request at a time. While it is busy, other requests wait.">workers</Term>. If each request keeps a worker busy for 40 ms, one worker finishes 25 a second. Eight workers finish 200.
+
+<Callout title="Capacity in one line">
+Requests per second = workers × 1000 ÷ milliseconds per request.
+</Callout>
+
+That is a ceiling, not a target. Requests don’t arrive evenly. They come in clumps, and at high load a clump has nowhere to go but a queue. That’s why latency climbs long before a server is “full”. You’ll see it happen in the lab.
+
+</Beat>
+
+<Beat show="uneven" title="One of them is slow">
+
+The new server is a bargain, and it shows: it takes three times as long over each page. The balancer hands out readers in turn, one each, as if both were equal. Soon the slow server has a queue and the fast one is bored.
+
+Send a few requests by hand and watch how each rule treats a slow server.
+
+<RoutingDemo client:visible />
+
+Two more are worth knowing. **Random** choice is nearly as even as taking turns and needs no memory. **Hashing** sends the same reader to the same server every time, which helps if servers keep something about that reader, but it makes losing a server more disruptive. [Consistent hashing](/learn/consistent-hashing) is the chapter about that.
+
+</Beat>
+
+<Beat show="silent" title="Saturday, 11:40">
+
+A server stops answering. It hasn’t said goodbye; it’s just silent. The balancer keeps sending it every third reader, and every third reader gets an error.
+
+A <Term is="A small request the balancer sends on a timer to ask a server whether it is working.">health check</Term> asks each server “are you there?” every second or so. After a few misses the server is taken out of rotation. When it answers again, it returns.
+
+Checks have blind spots:
+
+- **They take time.** With one check a second and two misses needed, users see errors for about two seconds.
+- **They ask a narrow question.** A server can answer a tiny check quickly and still be painfully slow at real work.
+- **They can be too deep.** If every server’s check also tests the database, one database problem removes every server at once.
+
+<Book id="sre" ch={20}>
+
+Google’s engineers describe a server that is polite about it: when it is about to stop, it tells callers it’s going away, finishes what it has and only then leaves. They call this the **lame duck** state. A planned restart then costs no errors at all. The chapter also shows how unevenly simple turn-taking spreads work when requests differ in cost.
+
+</Book>
+
+</Beat>
+
+<Beat show="levels" title="What the balancer can read">
+
+A balancer can work at the **transport level** (layer 4). It sees addresses and ports, forwards connections and is very fast. Or it can work at the **application level** (layer 7). It reads the request itself, so it can send `/images` to one group and `/api` to another, end encryption and retry safely. It costs more work per request.
+
+
+
+<Real name="GitHub" href="https://github.blog/engineering/infrastructure/glb-director-open-source-load-balancer/">
+
+GitHub uses both levels. Its layer 4 balancer, GLB Director, spreads connections over a set of layer 7 proxies. Each connection has a first and a second choice of proxy, so a proxy can be taken out for repair without cutting off people who are halfway through a download.
+
+</Real>
+
+The rules are short. These are the same ones the lab’s engine uses.
+
+<CodeTabs label="Routing rules" tabs={[{ name: 'TypeScript', lang: 'ts', code: TS }, { name: 'Python', lang: 'python', code: PY }, { name: 'NGINX', lang: 'nginx', code: NGINX }]} />
+
+</Beat>
+
+<Beat show="standby" title="The balancer can fail too">
+
+Everything now passes through one box. In production you run at least two: one active and one standby sharing an address, or several at once with DNS spreading users between them.
+
+
+<Book id="release" ch="Stability Antipatterns">
+
+Nygard describes what happens next when nobody planned for it. One server dies, its share moves to the others, and now they are the ones that are overloaded. He calls it a **chain reaction**. The defence is the sum you did above, with one server missing. You’ll do it for real in the lab.
+
+</Book>
+
+</Beat>

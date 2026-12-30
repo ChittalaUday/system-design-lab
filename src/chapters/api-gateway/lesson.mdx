@@ -1,0 +1,112 @@
+---
+summary: Give every client one front door that checks, routes and collects, and stop it becoming the thing that breaks.
+level: Intermediate
+minutes: 40
+objectives:
+  - Replace many slow trips with one
+  - Decide what belongs in a gateway and what doesn’t
+  - Stop one slow service, or one greedy caller, from blocking everyone
+related: [proxy, rate-limiting, circuit-breaker, rest-graphql-grpc]
+sources:
+  - { title: 'Backends for Frontends, Sam Newman', url: 'https://samnewman.io/patterns/architectural/bff/' }
+  - { title: 'Service architecture at SoundCloud, part 1', url: 'https://developers.soundcloud.com/blog/service-architecture-1' }
+  - { title: 'Gateway Aggregation pattern, Azure Architecture Center', url: 'https://learn.microsoft.com/en-us/azure/architecture/patterns/gateway-aggregation' }
+  - { title: 'Amazon API Gateway: Throttle requests', url: 'https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, NGINX } from './code'
+
+<Beat show="fourteen" title="Fourteen calls for one screen">
+
+Inkwell’s new app is quick in the office. On Mara’s train it shows a blank screen for a full second, then fills in piece by piece.
+
+Theo counts. To draw the home screen, the phone calls fourteen services: basket, points, chart, prices, stars. Some calls need an answer from an earlier one, so they go in four rounds.
+
+“Fourteen,” says Mara. “It’s one screen.”
+
+</Beat>
+
+<Beat show="door" title="One front door">
+
+Calling services directly has other costs. The app must know every service’s address. Each service must check who’s calling. If two services merge, old versions of the app break, and readers don’t update for months.
+
+An **API gateway** is one address in front of them all. It takes each request and passes it to the right service, which is called **routing**. The services behind it can change without anyone outside noticing.
+
+It’s a close relation of the [reverse proxy](/learn/proxy). The difference is what it knows. A proxy deals in connections and paths, while a gateway also knows about callers, limits and what an answer should look like.
+
+</Beat>
+
+<Beat show="gather" title="Collect inside, send once">
+
+A trip over a mobile network can take 150 ms. A trip between two machines in one data centre takes about a millisecond or less. So let the gateway make the fourteen calls and send the phone one answer. This is **aggregation**.
+
+Calls that don’t depend on each other go side by side. The screen now takes one long trip plus the slowest service in each step.
+
+<CodeTabs label="A home-screen gateway" tabs={[{ name: 'TypeScript', lang: 'ts', code: TS }, { name: 'nginx', lang: 'nginx', code: NGINX }]} />
+
+</Beat>
+
+<Beat show="duties" title="What belongs at the door">
+
+Some jobs are the same for every service. Do them once, at the door: check who’s calling, refuse callers over their limit, end the encrypted connection, cache, compress, log, and give each request a number that follows it inside.
+
+It can also translate, so that the app speaks JSON while the services speak something else, and send a few callers to a new version first.
+
+Keep the shop’s rules out. If “free delivery over £30” lives in the gateway, every team must change the gateway to change the shop. That was the trouble with the [service bus](/learn/enterprise-service-bus).
+
+<Callout title="The door and the rules">
+The gateway may check who you are. Whether you may have this refund is for the refunds service to say.
+</Callout>
+
+</Beat>
+
+<Beat show="full" title="Everyone’s in the same room">
+
+On Thursday the reviews service slows to three seconds. The website doesn’t use it. The website stops anyway.
+
+Each open request holds a place in the gateway. Requests for reviews now hold theirs for three seconds, so the places run out, and people who want something else can’t get in. The gateway’s processor is almost idle.
+
+The fix is a time limit on every call, and a decision about what to show without it. A home screen without stars is still a home screen.
+
+<Book id="release" ch="Stability Patterns">
+
+Nygard’s advice is to put a timeout on every call that crosses a network, and to build **bulkheads**. A ship’s hull is divided so that one hole floods one compartment. Give groups of callers their own share of the machine, and one flood stays where it started.
+
+</Book>
+
+</Beat>
+
+<Beat show="fronts" title="A gateway for each front end">
+
+Phones want one big answer with little in it. The website wants many small ones. Partners want something that never changes. One gateway for all three becomes a queue of teams waiting for each other.
+
+So give each kind of client its own, run by the team that builds that client. This is the **backend for frontend** pattern, or BFF. Use it when your clients really differ, or when one team keeps waiting for another. With one website and one app that look alike, a single gateway is less to run.
+
+<Real name="SoundCloud" href="https://developers.soundcloud.com/blog/service-architecture-1">
+
+SoundCloud says it has used this pattern since 2013, and in 2021 ran dozens of them. They note that mobile clients prefer larger answers with more packed in, while the web prefers finer ones. They also describe the price: logic such as who may play a track ended up copied into several gateways and drifted apart.
+
+</Real>
+
+<Book id="micro" ch={14}>
+
+Newman sets a single shared gateway beside one per user interface. His test is about people more than machines: when the team that owns the screen also owns its gateway, the two can change together. He’s relaxed about a little repeated code between them.
+
+</Book>
+
+</Beat>
+
+<Beat show="now" title="What the shop does now">
+
+The app makes one call and draws its screen in under half a second. If stars are late, the space stays empty for a moment. Partners are held to 500 calls a second and told when they go over.
+
+The price is real. There’s one more hop on every request and one more thing to deploy. If the gateway stops, everything stops, so Inkwell runs four servers where three would do.
+
+You don’t have to build one. Amazon API Gateway, Azure API Management, Apigee, Kong and Envoy all do the plain jobs. The collecting is usually your own code.
+
+</Beat>

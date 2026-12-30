@@ -1,0 +1,118 @@
+---
+summary: Turn a position on a map into something an index can look up, and get the right answer at the edges and in the crowds.
+level: Intermediate
+minutes: 40
+objectives:
+  - Work out a geohash by halving the map
+  - Catch the wrong answers a single cell gives
+  - Choose between fixed cells and a quadtree
+related: [indexes, sharding, uber, nosql-databases]
+sources:
+  - { title: 'Redis documentation: GEOADD', url: 'https://redis.io/docs/latest/commands/geoadd/' }
+  - { title: 'S2 Geometry: S2 cell hierarchy', url: 'https://s2geometry.io/devguide/s2cell_hierarchy' }
+  - { title: 'H3: introduction', url: 'https://h3geo.org/docs/' }
+  - { title: 'PostGIS documentation: ST_GeoHash', url: 'https://postgis.net/docs/ST_GeoHash.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY, SQL } from './code'
+
+<Beat show="list" title="Four hundred places to collect a parcel">
+
+Readers can now collect a parcel from 400 corner shops and stations. The app shows the nearest three. To find them it downloads all 400, with photos and opening hours, each time somebody drags the map.
+
+A reader writes in from a train outside Reading. By the time the list arrives, she’s in Slough.
+
+“She wants three,” says Mara. “Why are we sending her the other 397?”
+
+</Beat>
+
+<Beat show="strip" title="An index can only sort one way">
+
+The server should pick the few that are close. Theo adds an index on latitude, and one on longitude.
+
+It helps less than he hoped. An index is a sorted list, and a sorted list has one direction. The one on latitude finds a band across the whole country. The one on longitude finds another from top to bottom. The shops he wants are where the bands cross, and most of what gets read is in neither the right town nor the right county.
+
+With 400 shops, a server could measure every distance in well under a millisecond. The trouble comes with a million places, or thousands of searches a second. Then it needs to know **which few to look at**.
+
+</Beat>
+
+<Beat show="halve" title="Halve the map, again and again">
+
+Is the place in the western or the eastern half of the world? West is 0, east is 1. Southern or northern half of that? South is 0, north is 1. Keep going, taking turns. Every answer is one bit, and every bit halves the area.
+
+Now write each five bits as one character, from an alphabet of 32. That’s a <Term is="A short name for a rectangle on the map, made by halving longitude and latitude in turn.">geohash</Term>. Mixing the two directions bit by bit is the clever part. It folds two numbers into one, so an ordinary sorted index can hold it.
+
+<CodeTabs label="Geohash and quadtree" tabs={[{ name: 'Python', lang: 'python', code: PY }, { name: 'SQL', lang: 'sql', code: SQL }, { name: 'TypeScript', lang: 'ts', code: TS }]} />
+
+</Beat>
+
+<Beat show="prefix" title="Shorter names, bigger boxes">
+
+Each letter you add cuts a cell into 32. Each letter you drop gives the larger cell around it. So “every shop near here” becomes “every shop whose name starts with `gcpvj`”, and those sit next to each other in the index.
+
+The name also travels well. It fits in a web address, it works as a cache key or a [shard key](/learn/sharding), and you can shorten it to hide exactly where somebody lives. Databases offer it ready-made: PostGIS has a function for it, and Elasticsearch groups map results by it.
+
+</Beat>
+
+<Beat show="edge" title="Neighbours with nothing in common">
+
+A reader in Greenwich is sent to a shop two kilometres off. There’s one across the road.
+
+Across the road is also across the meridian. The very first question splits the world there, so names on one side start with `g` and names on the other start with `u`. The same thing happens, less dramatically, at the edge of every cell.
+
+<Callout title="What a shared prefix tells you">
+Same first letters: the places are close. Different first letters: you know nothing yet.
+</Callout>
+
+</Beat>
+
+<Beat show="nine" title="Read the neighbours too">
+
+The usual cure is to read nine cells: the reader’s own and the eight around it. Then measure the real distance to each shop found, because the letters only choose what to read.
+
+There’s one more trap. Say the nearest shop in those nine cells is four kilometres away, but the block ends three kilometres from the reader. A closer shop could be outside it. Drop a letter and search again.
+
+<Real name="Redis" href="https://redis.io/docs/latest/commands/geoadd/">
+
+Redis stores each place in a sorted set, under a score made by interleaving longitude and latitude into 52 bits. To search a radius it works out how big a cell it needs, reads that cell and the eight around it as ranges of scores, and throws away whatever falls outside the shape.
+
+</Real>
+
+</Beat>
+
+<Beat show="quad" title="Let the crowd choose the boxes">
+
+Every geohash cell of a given length has nearly the same shape, whether it holds a city or a marsh. Priya points at the map: the middle is black with dots and the rest is empty.
+
+A **quadtree** starts with one box around everything. When a box holds too many shops, it’s cut into four. Each of those is cut again if it needs to be. A search opens the closest box first, and stops when no unopened box could hold anything nearer.
+
+This kind, with a limit per box, is called a point-region quadtree. A **point quadtree** cuts at the places themselves. A **region quadtree** cuts until each box is all one colour, which is how it stores pictures. Games use quadtrees too, to check only nearby things for collisions.
+
+</Beat>
+
+<Beat show="bill" title="What each one costs">
+
+The quadtree isn’t free. Every server builds it, keeps it in memory and has to change it when shops open or close. A geohash is one more column. For places that move all day, such as vans, that’s often the better bargain.
+
+<Book id="sdi2" ch={1}>
+
+Xu and Lam work through this same problem: find the businesses near a user. They compare evenly sized grids, geohashes and quadtrees, and what decides it is uneven density and how hard each index is to run and update. Their next chapter turns to people who move, where the answer changes.
+
+</Book>
+
+<Book id="ddia" ch={3}>
+
+Kleppmann places maps among the searches that need several columns at once, which a normal index handles badly. Folding two dimensions into one number is one way out. The other is an index built for space, such as an R-tree.
+
+</Book>
+
+Google’s S2 and Uber’s H3 improve on the cells. S2 starts from the six faces of a cube wrapped around the globe, and H3 covers it with hexagons. The questions stay the same: which cells, and what’s just over the edge?
+
+Inkwell’s app now asks for three shops and gets three. The reader in Greenwich crosses the road.
+
+</Beat>

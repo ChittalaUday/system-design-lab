@@ -1,0 +1,126 @@
+---
+summary: Decide which parts of a system should share a program, and make sure the borders you draw are worth what they cost.
+level: Intermediate
+minutes: 40
+objectives:
+  - Say what one program gives you and what it risks
+  - Recognise a distributed monolith before you build one
+  - Decide for each border what happens when nobody answers
+related: [n-tier-architecture, enterprise-service-bus, message-queues, circuit-breaker]
+sources:
+  - { title: 'Microservices, James Lewis and Martin Fowler', url: 'https://martinfowler.com/articles/microservices.html' }
+  - { title: 'MonolithFirst, Martin Fowler', url: 'https://martinfowler.com/bliki/MonolithFirst.html' }
+  - { title: 'Deconstructing the Monolith, Shopify Engineering', url: 'https://shopify.engineering/deconstructing-monolith-designing-software-maximizes-developer-productivity' }
+  - { title: 'Goodbye Microservices, Twilio Segment', url: 'https://www.twilio.com/en-us/blog/developers/best-practices/goodbye-microservices' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { WALL, CALL, TELL } from './code'
+
+<Beat show="took" title="Ribbon">
+
+At ten past four on a Friday, Mara’s new gift-wrap page goes live. It has a choice of ribbon.
+
+At eleven minutes past, nobody can buy a book. The page has a loop that never ends. It eats all the memory the shop has, and the shop falls over. So do the reviews, the baskets and the payments, which have nothing to do with ribbon.
+
+“How does a ribbon stop a card payment?” asks Mara.
+
+“They live in the same house,” says Priya.
+
+</Beat>
+
+<Beat show="mono" title="One house, for good reasons">
+
+Inkwell’s shop is a **monolith**: one program, built and released as a whole. That was a sensible choice. A call from checkout to stock takes no time worth counting. One database keeps an order and its payment together. There’s one thing to start, test and watch.
+
+The price comes with size. Every release ships everybody’s work. One bad change can stop it all. And since any part can reach into any other, people have to understand more and more before they dare change a line.
+
+</Beat>
+
+<Beat show="modular" title="Walls inside the house">
+
+That last problem has a cure that needs no new machines. In a **modular monolith**, each part has a front door: a few functions that others may call. The build fails if anyone climbs in through a window.
+
+<Real name="Shopify" href="https://shopify.engineering/deconstructing-monolith-designing-software-maximizes-developer-productivity">
+
+Shopify’s team wanted more modularity without more things to deploy. In 2017 they began to sort about 6,000 Ruby classes, by hand in a spreadsheet, into parts of the business such as orders and shipping. A tool then reported each place where one part reached past another’s public interface.
+
+</Real>
+
+Changes get quicker. But it’s still one house, and Mara’s ribbon would still bring it down.
+
+</Beat>
+
+<Beat show="split" title="Separate houses">
+
+**Microservices** are small programs, each built around one piece of the business. Each belongs to one team, keeps <Term is="Other services may ask for the data, but they never read or write its tables directly.">its own data</Term>, and can be released without asking anyone. A busy one can have more machines, and one that breaks can break alone.
+
+This isn’t the first time software was split into services. <Term is="Service-oriented architecture: an earlier style in which a company’s systems offer services to each other.">SOA</Term> did it across whole companies, often with shared data and a clever bus in the middle. Microservices keep the idea of services and leave the middle dull.
+
+You pay for it in other ways. Calls now cross a network, so they’re slower and can fail. No single database holds the truth. Following one order means reading the logs of five programs, and each program needs its own releases, alarms and care.
+
+</Beat>
+
+<Beat show="chain" title="Eight houses, one fate">
+
+Theo splits the shop into eight services in a month. On the next Friday the ribbon comes back, and nobody can buy a book.
+
+Checkout asks gift wrap for a price and waits. No answer, no sale. In fact six programs must now be up before a sale goes through, and each adds its own bad days.
+
+This is a **distributed monolith**. It has the network, the cost and the eight sets of alarms, and it still fails as one. There are other signs: services that must be released together, services that share tables, and a page that makes a hundred small calls.
+
+<Book id="release" ch="Stability Antipatterns">
+
+Nygard puts connections between systems at the top of his list of dangers. Each one will fail some day, and a slow answer does more harm than a refusal, because the caller stands there holding its own resources while it waits.
+
+</Book>
+
+</Beat>
+
+<Beat show="borders" title="Ask what happens when nobody answers">
+
+Priya draws the lines between the parts and asks the same thing of each. What should checkout do if nobody answers?
+
+Without a payment, it can’t sell. A border there adds only one more way to fail. Basket and checkout talk twenty times a sale and change together, so they stay together too. Without gift wrap, it can sell the book anyway. Parcels can hear about the order later.
+
+<CodeTabs label="Three kinds of border" tabs={[{ name: 'Inside one program', lang: 'js', code: WALL }, { name: 'Call, or do without', lang: 'ts', code: CALL }, { name: 'Leave it in a queue', lang: 'ts', code: TELL }]} />
+
+<Callout title="A border earns its place when">
+The caller can do without the answer, or get it later. The two sides change on different days. And somebody will look after the new program.
+</Callout>
+
+</Beat>
+
+<Beat show="back" title="You may not need them">
+
+<Real name="Twilio Segment" href="https://www.twilio.com/en-us/blog/developers/best-practices/goodbye-microservices">
+
+Segment gave each destination for its customers’ events a service and a queue, so one slow destination couldn’t hold up the rest. That worked. Then there were over 140, and looking after them wore the team out. They went back to one service. They also say what they gave up: a bug in one destination can now crash the service for all.
+
+</Real>
+
+Martin Fowler noticed that most successful microservice stories he’d heard began with a monolith that grew too big. Early on you don’t know where the borders belong, and moving one is far easier inside a program.
+
+<Book id="micro" ch={3}>
+
+Newman’s advice for splitting is to know what you want from it first, then take out one piece at a time and learn from it. If the pieces don’t bring what you hoped for, you can stop there.
+
+</Book>
+
+</Beat>
+
+<Beat show="now" title="Four is enough">
+
+Inkwell joins most of it up again. Checkout, basket, stock and payment are one program with walls inside. Pages and reviews are another. Gift wrap and parcels each have their own.
+
+In December the ribbon loop comes back a third time. For half an hour there’s no gift wrap. Forty-one people buy a book without it.
+
+“Can we have a fifth?” asks Theo.
+
+“When there’s a fifth team,” says Priya.
+
+</Beat>

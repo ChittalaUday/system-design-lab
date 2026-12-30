@@ -1,0 +1,107 @@
+---
+summary: Pack programs so they run the same everywhere, and choose how thick the wall between them should be.
+level: Intermediate
+minutes: 35
+objectives:
+  - Say what a container shares and what a virtual machine doesn’t
+  - Fit more copies on fewer hosts
+  - Stop a greedy neighbour and a hostile one
+related: [scalability, monoliths-and-microservices, service-discovery, pools-memory-disk-and-network]
+sources:
+  - { title: 'Docker: What is a container?', url: 'https://docs.docker.com/learn/content/what-is-a-container/' }
+  - { title: 'Linux manual: namespaces(7)', url: 'https://man7.org/linux/man-pages/man7/namespaces.7.html' }
+  - { title: 'Firecracker: Lightweight Virtualization for Serverless Applications, Agache et al.', url: 'https://www.usenix.org/conference/nsdi20/presentation/agache' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { DOCKER, RUN, K8S } from './code'
+
+<Beat show="laptop" title="It works on my laptop">
+
+Theo has rebuilt the cover pictures: sharper, smaller, quicker. He shows Mara on his laptop, and it’s lovely. He copies it to Rotterdam, and the shop there won’t start.
+
+“It works on my laptop,” he says.
+
+“Then we’ll post your laptop to Rotterdam,” says Mara.
+
+It takes him until four o’clock to find the difference. His laptop has version 3 of a picture library. The Rotterdam machines have version 2. He installs version 3 there, the shop starts, and the yearly sales report stops. It needed version 2.
+
+</Beat>
+
+<Beat show="vm" title="A machine inside a machine">
+
+A program needs more than its own code. It leans on libraries, settings and an operating system. Two programs on one machine lean on the same ones, and sooner or later they disagree.
+
+One answer is to give each program a whole computer that doesn’t physically exist. A **virtual machine** behaves like real hardware, and you install an operating system on it. The software that creates virtual machines and shares out the real one is a **hypervisor**. Some run directly on the hardware, and some run on top of an ordinary operating system.
+
+This is how clouds rent out parts of large servers. The walls are thick: each guest has its own <Term is="The core of an operating system. It controls memory, files, the network and which program runs next.">kernel</Term>, so one can run Linux and its neighbour Windows.
+
+</Beat>
+
+<Beat show="container" title="A fence around a program">
+
+A whole computer for each small program is a lot. A **container** is lighter. It’s an ordinary process, with a fence around it.
+
+On Linux, two features of the kernel build that fence. **Namespaces** limit what a process can see: its own files, its own network, its own list of processes. **Control groups** limit what it can use: this much processor, this much memory.
+
+The files come from an **image**, a package with the program and every library it needs. You build it once. The laptop, the test machine and Rotterdam all run the same image, so there’s nothing left to differ except the settings you pass in and the kernel underneath.
+
+<CodeTabs label="Pack the shop" tabs={[{ name: 'Dockerfile', lang: 'docker', code: DOCKER }, { name: 'Run it', lang: 'bash', code: RUN }, { name: 'Kubernetes', lang: 'yaml', code: K8S }]} />
+
+<Book id="micro" ch={8}>
+
+Newman’s chapter on deployment asks for services that are isolated from each other and always run from a package that was built once. He treats containers as a good fit for that, and Kubernetes as something to adopt when the number of containers makes managing them by hand painful, rather than on the first day.
+
+</Book>
+
+</Beat>
+
+<Beat show="density" title="What the walls cost">
+
+Each virtual machine carries its own operating system. That takes memory, and it has to boot. A container has nothing to boot: the kernel is already running.
+
+On Inkwell’s hosts, the difference is 16 copies of the shop or 32. When a crowd arrives it’s 40 seconds or two. Your numbers will vary, but the order rarely does.
+
+<Callout title="The trade">
+A container shares the host’s kernel, so it’s small and quick. A virtual machine brings its own, so it’s better separated.
+</Callout>
+
+People combine them all the time. Many cloud containers run inside a virtual machine that the provider set up. On a Mac or Windows laptop, Linux containers do too.
+
+</Beat>
+
+<Beat show="greedy" title="The report that ate the shop">
+
+In January the yearly report starts, with eighty workers. Each takes all the processor time it can find. The shop slows down for about a minute, and nobody has changed the shop.
+
+This is a **noisy neighbour**. A container has no limits until you set them. Theo gives each worker a tenth of a core. The report now takes two and a half minutes, and no reader notices it.
+
+Limits have a price too. A program held to its limit waits, even while the host sits idle.
+
+<Book id="sysperf" ch={11}>
+
+Gregg’s chapter on cloud computing is about exactly this: tenants who share a machine, and how each kind of virtualisation divides it. One lesson to carry away is that the view from inside is partial. A slow guest or container should ask both “am I at my own limit?” and “is somebody else busy?”
+
+</Book>
+
+</Beat>
+
+<Beat show="walls" title="Whose code is it?">
+
+A partner wants to run its own recommendation code next to the shop. Priya asks what happens if that code is hostile, or gets broken into.
+
+In a container, it talks to the same kernel as the orders do. A flaw in that kernel could let it out. In a virtual machine, it would have to break its own kernel and then the hypervisor too, which is a much smaller target.
+
+<Real name="AWS Firecracker" href="https://firecracker-microvm.github.io/">
+
+AWS built Firecracker to run strangers’ code for Lambda. It makes very small virtual machines, with only the few devices they need. The project says one starts in under 125 milliseconds and adds less than 5 MiB of memory, so you can have the thicker wall without the long wait.
+
+</Real>
+
+So the shop and the report run in containers, with limits. The partner gets a virtual machine. Theo’s laptop stays in Leeds.
+
+</Beat>

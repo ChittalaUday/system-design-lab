@@ -1,0 +1,124 @@
+---
+summary: Build a feed for millions of readers, and decide who does the work, the writer or the reader.
+level: Advanced
+minutes: 50
+objectives:
+  - Work out what one post costs when it’s copied to every follower
+  - Choose between push and pull for each author
+  - Find the hot spot that the good design creates
+related: [caching, message-queues, sharding, whatsapp, publish-subscribe]
+sources:
+  - { title: 'High Scalability: notes on “Timelines at Scale”, a talk by Raffi Krikorian of Twitter', url: 'https://highscalability.com/the-architecture-twitter-uses-to-deal-with-150m-active-users/' }
+  - { title: 'InfoQ: Timelines at Scale, the talk itself', url: 'https://www.infoq.com/presentations/Twitter-Timeline-Scalability/' }
+  - { title: 'Twitter: Snowflake, README', url: 'https://github.com/twitter-archive/snowflake/tree/snowflake-2010' }
+  - { title: 'X: the recommendation algorithm, README', url: 'https://github.com/twitter/the-algorithm' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY, SQL } from './code'
+
+<Beat show="jam" title="Nine million and forty">
+
+Inkwell’s book club has a feed: short posts from the people you follow. Most members have about 40 followers. One novelist, who joined in spring, has nine million.
+
+On Sunday evening she writes, “New chapter tonight.” For the next minute and a half, nobody in the club hears from anybody else. Two friends looking for each other outside a theatre get their messages after the doors have closed.
+
+“She wrote three words,” says Mara.
+
+“She wrote them nine million times,” says Theo.
+
+</Beat>
+
+<Beat show="needs" title="What a feed has to do">
+
+A service like **Twitter** lets people post, follow each other and read one list made from everyone they follow. The club needs that, plus reposts and search.
+
+The important decision is what may go wrong. A post can’t be lost. It *can* be a few seconds late, and a like count can be slightly off, because no one is harmed. Opening the feed must always be quick, since that’s what members do all day.
+
+</Beat>
+
+<Beat show="sums" title="Count the copies">
+
+Ten million members visit each day. Half of them post once, and each opens the feed ten times. At the evening peak that’s 300 posts and 6,000 feeds a second, so reading beats writing twenty to one.
+
+Text is tiny: 1.5 GB a day, or 550 GB a year. Pictures take 100 GB a day and go to file storage and a CDN.
+
+The number that matters isn’t in that list. If each post is copied to each follower, 300 posts by ordinary members are 12,000 copies. Critics and publishers bring it to 57,000 a second. That’s fine, until somebody has nine million followers.
+
+</Beat>
+
+<Beat show="pull" title="Gather it when they ask">
+
+The first version did nothing when a post was written. Opening a feed asked the posts table about each author the reader follows, then sorted the answers. That’s **pull**, or fan-out on read.
+
+It’s easy to build, and always up to date. But the average member follows 43 people, so 6,000 feeds a second are 258,000 lookups. The feed also waits for the slowest of its 43 answers, and with that many, one is usually slow.
+
+<Book id="ddia" ch={1}>
+
+In his first chapter Kleppmann looks at Twitter’s home feed. He uses it to show that “how busy is it?” needs the right measure. Posts a second says little here. What decides the design is how followers are spread among authors, and that spread is very uneven.
+
+</Book>
+
+</Beat>
+
+<Beat show="push" title="Deliver it when it’s written">
+
+So Theo turned it round. Each member gets a ready-made list of post IDs in memory. When someone posts, a queue hands the job to workers, who add the ID to each follower’s list. That’s **push**, or fan-out on write. Opening a feed is now one lookup.
+
+The lists are copies, so they can be trimmed. Inkwell keeps the newest 400 entries, and only for members who’ve visited in the last month. Anyone else’s list is rebuilt when they return.
+
+Then the novelist joined.
+
+</Beat>
+
+<Beat show="mix" title="Both, and where to split">
+
+More workers would shorten the queue on Sunday and sit idle until next Sunday. Letting small authors go first saves the friends, but her own followers then hear from her minutes apart, and some see the replies before the post.
+
+The answer is to stop copying her. Authors with over a million followers are saved once. When a reader opens the feed, the server takes the ready-made list, fetches the latest from the one or two giants they follow, and merges them by time.
+
+<CodeTabs label="Copy, merge, compare" tabs={[{ name: 'Writing', lang: 'ts', code: TS }, { name: 'Reading', lang: 'python', code: PY }, { name: 'Mutual friends', lang: 'sql', code: SQL }]} />
+
+<Callout title="The new hot spot">
+Whatever you stop copying, everybody asks for. Her posts sit on one machine, so keep several copies of them.
+</Callout>
+
+<Real name="Twitter around 2013" href="https://highscalability.com/the-architecture-twitter-uses-to-deal-with-150m-active-users/">
+
+Notes from a talk by Twitter’s Raffi Krikorian describe this same path. Feeds were lists of up to 800 IDs in Redis, kept only for users seen in the last 30 days. Reading ran at 300,000 requests a second and writing at 6,000. A post by Lady Gaga could take up to five minutes to reach her 31 million followers, and the team was moving such accounts from write time to read time.
+
+</Real>
+
+<Book id="sdi" ch={11}>
+
+Xu’s news feed ends in the same place: push for most people, pull for the famous. He also keeps feeds small by storing IDs only, and fetches names, pictures and text from their own caches when the feed is shown.
+
+</Book>
+
+</Beat>
+
+<Beat show="tables" title="What is stored, and where">
+
+Posts are split across machines **by author**, so one author’s latest posts come from one place. Follows are stored twice, once in each direction, since “who follows her?” and “whom do I follow?” are asked by different parts. Comparing two of those lists finds the people two members both know.
+
+A repost is a post that points to another. A feed holds IDs, so a deleted post vanishes everywhere at once.
+
+IDs must sort by time without one machine handing them all out. Twitter’s [Snowflake](https://github.com/twitter-archive/snowflake/tree/snowflake-2010) packed the time, a machine number and a counter into 64 bits. Members and follows fit a relational database. Feeds live in memory, because they can be rebuilt.
+
+</Beat>
+
+<Beat show="whole" title="One post, many listeners">
+
+A saved post is announced once. The copy workers hear it. So does **search**, which keeps its own word index, and so do **notifications** and the counters behind “popular this week”.
+
+**Ranking** comes last. Newest first is a fair start. Later the club can fetch a few hundred candidates and score them, by how often you answer that person, for instance. Measure that against what members read, and keep the plain list as an option.
+
+What breaks first? The copy queue, so watch the age of its oldest job. Then the giants’ posts, so keep copies. If a machine full of feeds dies, a second copy answers while the lists are rebuilt.
+
+On Sunday the novelist posts again. Outside the theatre, two friends find each other in time for the first act.
+
+</Beat>

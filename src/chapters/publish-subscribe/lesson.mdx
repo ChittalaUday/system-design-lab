@@ -1,0 +1,103 @@
+---
+summary: Announce something once, let everyone who cares hear it, and keep one slow listener from holding up the rest.
+level: Intermediate
+minutes: 35
+objectives:
+  - Work out what fan-out does to the number of messages
+  - Keep a slow or stalled subscriber from hurting the others
+  - Filter messages without hiding any that are needed
+related: [message-brokers, message-queues, event-driven-architecture, enterprise-service-bus]
+sources:
+  - { title: 'Wormhole: Reliable Pub-Sub to Support Geo-replicated Internet Services, Sharma et al.', url: 'https://www.usenix.org/conference/nsdi15/technical-sessions/presentation/sharma' }
+  - { title: 'Amazon SNS: Message filtering', url: 'https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering.html' }
+  - { title: 'Google Cloud: What is Pub/Sub?', url: 'https://docs.cloud.google.com/pubsub/docs/overview' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY, TF } from './code'
+
+<Beat show="calls" title="Nine teams and one slow printer">
+
+Mara drops the price of *The Salt Orchard* to £9.99. Nine teams need to know, so the price program calls them one by one: the website, the app, search, the cache, and so on down the list.
+
+Fifth on the list are the paper labels on the shelves of the Leeds shop. Their program prints each label before it answers. Until it’s done, the newsletter, the partners, accounts and Rotterdam still have the old price.
+
+“So the accountants are waiting,” says Mara, “for a printer.”
+
+</Beat>
+
+<Beat show="topic" title="Say it once">
+
+The price team shouldn’t have a list of listeners at all. In **publish-subscribe**, it sends one message to a <Term is="A named stream of messages about one kind of thing. Publishers send to it and subscribers listen to it.">topic</Term> called “price changed”. Any team that cares **subscribes**. The broker makes a copy for each of them.
+
+Turning one message into many is **fan-out**. Nine subscribers mean nine copies, so eight changes a second become seventy-two deliveries. The publisher does the same work for one listener or ninety.
+
+When a tenth team appears, nobody edits the price program. That’s the gain. It’s also a loss: the price team can no longer see who depends on it. If it renames a field in the message, somebody it has never heard of will break.
+
+</Beat>
+
+<Beat show="queues" title="A queue for each listener">
+
+A topic alone doesn’t solve the printer. If the broker waits for all nine to answer before it sends the next message, the slowest still sets the pace.
+
+So give each subscription its own queue. The copy for shelf labels waits in the shelf labels’ queue, and the website’s copy is gone in ten milliseconds. A slow team is now late **by itself**. This is also what makes a subscription **durable**: if the team is down, its messages wait for it. Without a queue, whoever isn’t listening misses out.
+
+Two machines of the *same* team should share one subscription, so that each message goes to one of them. Two teams should never share.
+
+<Real name="Facebook" href="https://www.usenix.org/conference/nsdi15/technical-sessions/presentation/sharma">
+
+Facebook’s Wormhole tells many services when a database has changed. Its publisher normally reads the database’s log once for everybody. When some subscribers fall behind, it starts extra readers that go back and catch them up, so the others stay current. The paper calls these readers caravans, and reports that on average barely more than one was needed.
+
+</Real>
+
+</Beat>
+
+<Beat show="filter" title="Only what they asked for">
+
+One change in ten is about a paperback in the shop. The shelf labels team opens all ten to find it. Reading and throwing away is work too, and at ten changes a second, it’s enough to sink them.
+
+A **filter** on the subscription moves that decision to the broker. The labels team says `format = paperback`, and the other nine never reach it.
+
+<CodeTabs label="Publish, subscribe, filter" tabs={[{ name: 'Publish, TypeScript', lang: 'ts', code: TS }, { name: 'Listen, Python', lang: 'python', code: PY }, { name: 'On AWS, Terraform', lang: 'hcl', code: TF }]} />
+
+Theo’s first idea was one filter for everyone: skip changes under a pound. Traffic fell by two thirds, and the website showed the wrong price for hundreds of books. A filter belongs to the listener, because only the listener knows what it needs.
+
+<Book id="eip" ch="Publish-Subscribe Channel">
+
+Hohpe and Woolf describe this channel as one that splits into a separate output for each subscriber, so that each one consumes its own copy exactly once. They also point out a side benefit: you can add a listener purely to watch the traffic, and nobody else is affected.
+
+</Book>
+
+</Beat>
+
+<Beat show="full" title="The queue nobody reads">
+
+The labels team goes on a training week and its program stops. Its queue grows for days. On Tuesday the broker’s disk is full, and it refuses new messages, for everybody.
+
+Separate queues keep teams apart only while there’s room. The broker itself is shared. So each queue needs a limit, and a rule for what happens there. For prices, drop the oldest: a newer price replaces it anyway. The team must then load the full list when it returns.
+
+<Callout title="Decide before it happens">
+When a subscriber is down for a week, either it loses messages or everyone does. Choose which.
+</Callout>
+
+<Book id="ddia" ch={11}>
+
+Kleppmann asks two questions of any messaging system. What happens when messages are sent faster than they’re handled: drop them, store them, or slow the sender? And what happens when a machine crashes: may messages be lost? Publish-subscribe systems differ mostly in those answers.
+
+</Book>
+
+</Beat>
+
+<Beat show="now" title="Nine teams, nine speeds">
+
+Inkwell’s price team now publishes once. The broker pushes changes to the website and the app as they happen. Search and accounts pull at their own pace. Partners get theirs by web request and Rotterdam by queue, since most brokers can deliver over **several protocols**. Each team can read only its own subscription, and only the price team may publish.
+
+You’ll find the same design in Amazon SNS, Google Pub/Sub, NATS and Kafka, whose readers each keep their own place in a shared log.
+
+The label printer still takes its time. It’s nobody’s problem but the label printer’s.
+
+</Beat>

@@ -1,0 +1,42 @@
+---
+import { PARTS } from '@/lib/curriculum'
+import { Check } from 'lucide-react'
+const { current } = Astro.props
+---
+<aside id="sidebar" popover aria-label="Curriculum" class="overflow-y-auto overscroll-contain px-3 py-5 text-foreground">
+  <nav>
+    <a href="/" aria-current={!current ? 'page' : undefined} class="mb-5 block rounded-md px-2.5 py-1.5 text-sm font-medium hover:bg-accent aria-[current]:bg-accent">Course overview</a>
+    {PARTS.map(p => (
+      <details class="group mb-1" open={p.chapters.some(c => c.slug === current)}>
+        <summary class="flex list-none items-center justify-between rounded-md px-2.5 py-1.5 text-[0.8125rem] font-semibold hover:bg-accent [&::-webkit-details-marker]:hidden">
+          {p.name}
+          <svg viewBox="0 0 12 12" class="size-3 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </summary>
+        <ul class="mb-3 mt-0.5">
+          {p.chapters.map(c => (
+            <li>
+                              <a href={`/learn/${c.slug}`} data-slug={c.slug} aria-current={c.slug === current ? 'page' : undefined}
+                  class="group/i flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent aria-[current]:bg-tint/12 aria-[current]:font-medium">
+                  {c.title}
+                  <span class="hidden text-xs tabular-nums text-muted-foreground group-data-[part]/i:inline" data-count></span>
+                  <Check className="hidden size-4 text-ok group-data-[done]/i:block" aria-label="Completed" />
+                </a>
+            </li>
+          ))}
+        </ul>
+      </details>
+    ))}
+  </nav>
+</aside>
+<script>
+  import { stepsDone } from '@/lib/progress'
+  const paint = () => document.querySelectorAll<HTMLElement>('[data-slug]').forEach(a => {
+    const n = stepsDone(a.dataset.slug!).length
+    a.toggleAttribute('data-done', n === 6); a.toggleAttribute('data-part', n > 0 && n < 6)
+    const c = a.querySelector('[data-count]'); if (c) c.textContent = `${n}/6`
+    a.style.setProperty('--done', String(n / 6))
+  })
+  paint()
+  addEventListener('sdl-progress', paint); addEventListener('storage', paint)
+  document.querySelector('#sidebar [aria-current=page]')?.scrollIntoView({ block: 'nearest' })
+</script>

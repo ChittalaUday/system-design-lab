@@ -1,0 +1,120 @@
+---
+summary: Ask the questions that change the design, do the sums, and give every part a reason.
+level: Intermediate
+minutes: 40
+objectives:
+  - Turn a vague brief into needs you can check
+  - Use a rough estimate to decide which parts a design has to have
+  - Find what gives out first as a design grows, and say what you’d do
+related: [latency-numbers-and-estimation, scalability, sharding, url-shortener]
+sources:
+  - { title: 'The Site Reliability Workbook: Introducing Non-Abstract Large System Design', url: 'https://sre.google/workbook/non-abstract-design/' }
+  - { title: 'Design Docs at Google', url: 'https://www.industrialempathy.com/posts/design-docs-at-google/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { SQL, TS, PY } from './code'
+
+<Beat show="drawing" title="Design a library">
+
+Inkwell is hiring. Mara gives a candidate a pen and says, “Design a library.” Then she sits down.
+
+The candidate draws for twenty minutes. There are shards, a queue, a cache and a second region. It’s quick, tidy work, and Theo is impressed.
+
+“It’s for my home town,” says Mara. “It has one desk and three thousand members. What’s all this for?”
+
+Nobody had asked her. The next candidate gets the same three words and puts the pen down. “Who’s going to use it?”
+
+</Beat>
+
+<Beat show="needs" title="Ask what would change the drawing">
+
+This time Mara has another library in mind. It lends e-books to four million people. The candidate finds that out by asking.
+
+**Functional requirements** are what the system must do: find a book, borrow it, give it back. **Non-functional requirements** are how well it must do it: how many people, how quickly, and what may be lost or closed. **Extended requirements** would be nice one day. Say them aloud, and agree to leave them out.
+
+You won’t have time to ask everything, so test each question first. Imagine two different answers. If both lead to the same drawing, ask something else.
+
+<Book id="sdi" ch={3}>
+
+Xu gives the interview an order: understand the problem and agree on its limits, sketch the whole and get the interviewer’s agreement, go deep on a part or two, then wrap up. His warning fits our first candidate. Answering fast, without asking, looks like a lack of care, however good the answer is.
+
+</Book>
+
+</Beat>
+
+<Beat show="sums" title="Do the sum before the drawing">
+
+Now the answers become numbers. How many requests arrive in the busiest second? How much is there to keep? That’s an **estimate**, and it only has to be good enough to choose between parts.
+
+Here one database can’t keep up, and one with a copy can. The answers also set **constraints**, the limits you must work inside: a budget, licences for a fixed number of copies, a law about where data lives.
+
+Say your assumptions as you go. “I’m taking thirty requests a visit” lets Mara correct you while it’s still cheap.
+
+<Book id="workbook" ch={12}>
+
+Google’s engineers take a whiteboard design and work out whether real machines could run it. First they ask whether it’s possible at all and could be better. Then they scale it up and ask whether it’s affordable and what happens when parts fail. The chapter cares more about sound reasoning and stated assumptions than about the final figures.
+
+</Book>
+
+</Beat>
+
+<Beat show="data" title="Name the things and the calls">
+
+Start the **data model** with the nouns. The useful discovery here is that a book and a copy are different things. Everybody can look at a book. A copy runs out.
+
+Then write the **API**, the calls that phones will make. Three are enough. Each says what comes back when things go wrong, too: `409` means every copy is out.
+
+These two sketches take five minutes. They catch misunderstandings that boxes and arrows hide.
+
+</Beat>
+
+<Beat show="parts" title="Draw the parts, and follow one request">
+
+The <Term is="The main parts of a system and how they connect, without their inner details.">high-level design</Term> comes now, and it’s short. Follow a loan through it from the phone to the database and back. Then follow a file. If you can’t say where a request goes next, a part is missing. If nothing ever visits a part, take it out.
+
+Give each part its reason as you draw it. The CDN is there because readers are everywhere. The second place is there because Mara can bear to lose an hour of loans, and no more.
+
+</Beat>
+
+<Beat show="race" title="Go deep where it could go wrong">
+
+There’s time to look closely at one or two parts. Choose the risky ones. For a **detailed design** the login page would be a waste. Lending the last copy to two people at once would break the licence.
+
+Two readers ask at the same moment, and both hear that copy 71 is free. Checking first can’t prevent that. The candidate lets the database refuse a second open loan on the same copy, so the rule holds however many servers there are.
+
+<CodeTabs label="The rule, the call and the sum" tabs={[{ name: 'Tables', lang: 'sql', code: SQL }, { name: 'Borrow', lang: 'ts', code: TS }, { name: 'Estimate', lang: 'python', code: PY }]} />
+
+</Beat>
+
+<Beat show="growth" title="Say what breaks first">
+
+“Good,” says Mara. “Now five times the readers.”
+
+A **bottleneck** is the part that fills up first and holds back the rest. Servers are easy to add here, and every one you add sends more queries to the database. At a little over twice today’s readers, the copied database has no spare left. After that it has to be [split into shards](/learn/sharding).
+
+Also look for any part that stands alone, and ask what readers see when it dies. You don’t need to have built all this. You need to know the next step, and the number that will tell you to take it.
+
+<Callout title="Every part needs a reason">
+For each part, say which need it serves, what it costs, and what would make you remove it.
+</Callout>
+
+</Beat>
+
+<Beat show="page" title="The same page on Monday">
+
+The second candidate gets the job. The page they filled in turns out to be more useful than the interview.
+
+<Real name="Google" href="https://www.industrialempathy.com/posts/design-docs-at-google/">
+
+This is an engineer’s account of how teams at Google write a design document before they start coding. The document sets out goals, and also non-goals: things that could reasonably be goals and were left out on purpose. The section on alternatives counts as one of the most important, because it shows why the chosen design fits those goals best.
+
+</Real>
+
+Inkwell now starts every project with one such page: what we were told, what we chose, and what would change our minds. Mara still says very little. People have learned to ask.
+
+</Beat>

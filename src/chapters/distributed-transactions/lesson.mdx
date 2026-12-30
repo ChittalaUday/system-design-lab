@@ -1,0 +1,106 @@
+---
+summary: Make several services agree on one change, even when messages vanish and machines crash.
+level: Advanced
+minutes: 45
+objectives:
+  - Follow two-phase commit and point to the moment it can get stuck
+  - Explain what three-phase commit fixes, and what it breaks
+  - Design a saga whose steps can be undone and safely repeated
+related: [transactions, idempotency, cap-theorem, message-queues, event-sourcing]
+sources:
+  - { title: 'Sagas, Garcia-Molina and Salem (1987)', url: 'https://www.cs.cornell.edu/andru/cs711/2002fa/reading/sagas.pdf' }
+  - { title: 'Consensus on Transaction Commit, Gray and Lamport', url: 'https://arxiv.org/abs/cs/0408036' }
+  - { title: 'PostgreSQL: PREPARE TRANSACTION', url: 'https://www.postgresql.org/docs/current/sql-prepare-transaction.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Preview from '@/components/protocol/Preview'
+import Figure from '@/components/learning/Figure'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY, SQL } from './code'
+
+<Beat show="order" title="One order, three services">
+
+A reader buys *The Salt Orchard*. Payments charges the card. Stock says the last copy went a second ago. The courier turns up anyway, to collect a parcel that doesn’t exist.
+
+“We took someone’s money for nothing,” says Priya. She doesn’t raise her voice, which is worse.
+
+Three services, three databases, one promise: **all of it happens, or none of it does**. Inside one database a <Term is="A group of changes that a database applies completely or not at all.">transaction</Term> keeps that promise for you. Across three, nobody does unless you arrange it.
+
+<Figure client:visible name="strongbox" caption="Three keys, one lid. It opens when all three have turned." />
+
+</Beat>
+
+<Beat show="vote" title="Ask first, decide second">
+
+**Two-phase commit** appoints a **coordinator**. It asks first and decides second.
+
+<Preview client:visible />
+
+1. **Prepare.** Each service checks it can do its part, locks what it needs, writes that down and votes. A yes is a promise: *I will be able to commit, whatever happens to me.*
+2. **Commit.** If every vote is yes, the coordinator writes “commit” to its own log and tells everyone. One no, or one missing vote, and it tells everyone to abort.
+
+</Beat>
+
+<Beat show="doubt" title="The coordinator goes quiet">
+
+The weak spot is between the two. A service that has voted yes can’t commit, because someone else may have said no. It can’t abort, because the coordinator may already have told others to commit. If the coordinator vanishes at that moment, the service waits and keeps its locks.
+
+<Callout title="In doubt">
+A service that has promised but not heard is called *in doubt*. The time it spends there is the real cost of two-phase commit.
+</Callout>
+
+
+
+<Book id="ddia" ch={9}>
+
+Kleppmann follows a service that is stuck in doubt. It can’t let go of its locks, so everyone else who needs those rows waits as well. One quiet coordinator can stop a whole application. If its log is lost, a person has to go in and decide by hand what happened to each order.
+
+</Book>
+
+</Beat>
+
+<Beat show="split" title="One more round, and why it’s rare">
+
+**Three-phase commit** adds a round in the middle: “everyone voted yes, get ready”. Now silence means something. A service that has heard the announcement knows the vote was unanimous, so it can commit alone. One that hasn’t can safely abort.
+
+That works if machines only ever *crash*. It fails when the *network* splits, because one service may have heard the announcement while another hasn’t. They then make opposite choices. Real networks do split, which is why this protocol is rarely used.
+
+</Beat>
+
+<Beat show="saga" title="Do it, and know how to undo it">
+
+A **saga** drops the idea of one big change. Each service commits its own part straight away, in order. If a later step fails, the earlier ones are undone by new actions: refund the card, put the book back.
+
+Three rules make it work:
+
+- **Order matters.** Put steps you can’t undo last.
+- **Every earlier step needs an undo.** The undo must keep trying until it works.
+- **Repeating must be harmless.** When no answer comes, the coordinator can’t tell “it never arrived” from “the reply got lost”. All it can do is ask again. Steps that are safe to repeat are called <Term is="Doing it twice has the same effect as doing it once.">idempotent</Term>.
+
+You give up isolation. For a while other people can see a half-finished order.
+
+<Book id="micro" ch={6}>
+
+Newman recommends sagas over distributed transactions when a process crosses services. He separates two styles. In one, a central service gives the orders and can tell you how far each has got. In the other, each service reacts to the last one’s news, and nobody has the full picture unless you build it.
+
+</Book>
+
+<CodeTabs label="A saga" tabs={[{ name: 'TypeScript', lang: 'ts', code: TS }, { name: 'Python', lang: 'python', code: PY }, { name: 'SQL', lang: 'sql', code: SQL }]} />
+
+</Beat>
+
+<Beat show="together" title="Before you reach for any of this">
+
+The best distributed transaction is the one you avoid. If two pieces of data must always change together, that’s a strong hint they belong in the same service and the same database.
+
+<Real name="Google Spanner" href="https://research.google/pubs/spanner-googles-globally-distributed-database-2/">
+
+Spanner does run two-phase commit across the world. It makes the coordinator and every participant a *group* of machines that agree among themselves, so losing one machine doesn’t leave anyone in doubt. That’s the price of doing it safely: several machines for every vote.
+
+</Real>
+
+</Beat>

@@ -1,0 +1,115 @@
+---
+summary: Find a few rows among millions, and know what each index costs every time you save.
+level: Starter
+minutes: 35
+objectives:
+  - Follow a search down a B-tree, page by page
+  - Choose the columns of an index, and their order, from the questions people ask
+  - Weigh what an index saves on reads against what it adds to each write
+related: [sql-databases, normalization-and-denormalization, storage, geohashing-and-quadtrees]
+sources:
+  - { title: 'PostgreSQL documentation: B-tree indexes', url: 'https://www.postgresql.org/docs/current/btree.html' }
+  - { title: 'PostgreSQL documentation: BRIN indexes', url: 'https://www.postgresql.org/docs/current/brin.html' }
+  - { title: 'PostgreSQL documentation: Heap-only tuples', url: 'https://www.postgresql.org/docs/current/storage-hot.html' }
+  - { title: 'Use The Index, Luke: Insert', url: 'https://use-the-index-luke.com/sql/dml/insert' }
+  - { title: 'GitLab: Adding database indexes', url: 'https://docs.gitlab.com/development/database/adding_database_indexes/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { SQL, PLAN, UNUSED } from './code'
+
+<Beat show="all" title="Everything by Cole">
+
+A reader finishes *The Salt Orchard* and wants everything else its author has written. She clicks the name. Four seconds go by.
+
+The catalogue has two million books now. The database keeps them on <Term is="Fixed-size blocks, often 4 to 16 KB. A database reads and writes whole pages, never single rows.">pages</Term>, about fifty books to a page, in the order they arrived. Cole’s could be on any of the 40,000 pages. So it reads all of them, to find forty books.
+
+This is a **full scan**. It worked well when the shop had two thousand books, which is why nobody noticed.
+
+</Beat>
+
+<Beat show="copy" title="A sorted copy, with directions">
+
+An **index** is a second, smaller copy of a column, kept in sorted order. Each entry says where its row lives.
+
+Books do this at the back: the words in alphabetical order, each with its page numbers. You’d never look for “lighthouse” by reading from chapter one.
+
+Sorting is what helps. Once the authors are in order, all the Coles are together. Find the first and read on until the name changes.
+
+</Beat>
+
+<Beat show="tree" title="Three pages down">
+
+Two million sorted entries still fill ten thousand pages. So the index has an index of its own, and that has one too, until everything fits under a single page at the top. That’s a **B-tree**.
+
+A search starts at the top. Each page says which page to read next, and the bottom ones, the **leaves**, say where the rows are. If a page holds 200 entries, three levels reach eight million rows. A fourth reaches over a billion.
+
+Cole’s books now cost three pages of index and up to forty of the table. Four seconds becomes four milliseconds.
+
+<Book id="dbint" ch={2}>
+
+Petrov explains why databases use such wide, flat trees. An ordinary binary tree would need about twenty steps for a million rows, and each step could be a trip to the disk. Packing many entries into each page takes most of the steps away.
+
+</Book>
+
+</Beat>
+
+<Beat show="split" title="Someone has to keep it sorted">
+
+A new book has to go into its proper place in every index. The database walks down each tree and writes a leaf. If the leaf is full, it splits in two and the page above gets a new entry.
+
+Theo has been generous with indexes. There are eleven, on everything from weight to number of pages. In the sale, prices and stock change thousands of times a second, and saving gets slower and slower.
+
+<Callout title="Does a change touch every index?">
+A new row does. For a changed row it depends. PostgreSQL can leave the indexes alone if no indexed column changed and the page has room. Index the stock count, and every sale loses that shortcut.
+</Callout>
+
+<Book id="sql" ch="Insert, Delete and Update">
+
+Winand shows that the number of indexes matters more than anything else to the speed of an insert, and that going from none to one is the biggest step. An index has to earn that by what it saves on reads.
+
+</Book>
+
+</Beat>
+
+<Beat show="order" title="The order of the columns">
+
+An index can hold several columns. On (author, price), books are sorted by author, and by price within each author. “Cole, under £10” is one short stretch.
+
+Swap them, and Cole’s books are scattered through all the prices. Think of a phone book: easy to search by surname, hopeless by first name. It has both, but it’s sorted by one.
+
+So (author, price) also answers “everything by Cole”, and a separate index on author adds nothing. If an index holds every column a question needs, the database may not have to visit the table at all. That’s a **covering index**.
+
+Some questions get no help. “Titles with *ar* in them” could start with any letter.
+
+<CodeTabs label="Make one, check it, drop it" tabs={[{ name: 'Create', lang: 'sql', code: SQL }, { name: 'Check', lang: 'sql', code: PLAN }, { name: 'Find unused', lang: 'sql', code: UNUSED }]} />
+
+</Beat>
+
+<Beat show="sparse" title="Dense and sparse">
+
+A **dense index** has an entry for every row. It works whatever order the table is in.
+
+A **sparse index** has one entry for each block of rows. It’s tiny, and cheap to keep. But it only narrows the search to a block, and the block must then be read. It works if the rows are already in order, or close to it.
+
+Orders are like that: they arrive by date. A sparse index on the date is a few pages long, where a dense one would run to thousands. In PostgreSQL this kind is called BRIN.
+
+</Beat>
+
+<Beat show="keep" title="Three out of eleven">
+
+Priya writes down the four questions the shop asks all day. Next to each she writes the index that answers it. Three indexes cover the list, so eight go.
+
+<Real name="GitLab" href="https://docs.gitlab.com/development/database/adding_database_indexes/">
+
+GitLab’s developer handbook sets a limit of 15 indexes on a table. It also describes a tool that looks for indexes with no recorded use and proposes removing them. A person still checks each one, because an index that looks idle may be needed by a monthly job or by a customer’s own server.
+
+</Real>
+
+Everything by Cole appears before the reader has let go of the button. She buys two. Both sales are saved in good time.
+
+</Beat>

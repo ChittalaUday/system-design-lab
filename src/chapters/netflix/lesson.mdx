@@ -1,0 +1,116 @@
+---
+summary: Turn one large film into many small pieces, put them close to the readers, and keep playing when the line gets worse.
+level: Advanced
+minutes: 50
+objectives:
+  - Work out the bandwidth of a release night and what it costs
+  - Split encoding so that a deadline can be met
+  - Keep films playing on bad lines and after losing an edge
+related: [cdn, storage, message-queues, caching, latency-numbers-and-estimation]
+sources:
+  - { title: 'Netflix: Open Connect Overview (PDF)', url: 'https://openconnect.netflix.com/Open-Connect-Overview.pdf' }
+  - { title: 'Netflix: How Netflix Works With ISPs Around the Globe', url: 'https://about.netflix.com/en/news/how-netflix-works-with-isps-around-the-globe-to-deliver-a-great-viewing-experience' }
+  - { title: 'Netflix Research: Encoding and Quality', url: 'https://research.netflix.com/research-area/video-encoding-and-quality' }
+  - { title: 'RFC 8216: HTTP Live Streaming', url: 'https://www.rfc-editor.org/rfc/rfc8216' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { SH, HLS, TS } from './code'
+
+<Beat show="one" title="It plays in the office">
+
+Inkwell sells audiobooks, and now short films in which authors walk about and talk. Theo puts the first one, *A Field Guide to Fog*, on the shop’s disk and sends round the link.
+
+It looks lovely in the office. On the 17:40 to York it plays for eight seconds and stops. A reader in Singapore watches it the way one reads a dictionary.
+
+“Is it the fog?” asks Mara.
+
+</Beat>
+
+<Beat show="needs" title="What it has to do">
+
+A service like **Netflix** takes in finished films and plays them to anyone who’s allowed to watch, on whatever line they have. Inkwell needs the same on a smaller scale, for sound as well as pictures. Publishers upload. Readers play, search, comment and share.
+
+Playing has to start in two seconds and hardly ever stop. Publishing can take a night. That gap is useful: all the slow work can happen before anybody presses play.
+
+</Beat>
+
+<Beat show="sums" title="Two very different days">
+
+Storage turns out to be modest. A 90-minute film in five versions is about 4.8 GB, so 2,000 films and 50,000 audiobooks fit in 24 TB.
+
+Sending is what costs. On an ordinary day the shop sends 293 TB, which is 27 Gbit/s on average. In October eight films come out at once, and 75,000 people will watch in the same two hours. At 3.5 Mbit/s each that’s 260 Gbit/s, and Leeds can send 40.
+
+<Callout title="The sum to know">
+Bandwidth = people watching at the same moment × bits per second for each.
+</Callout>
+
+</Beat>
+
+<Beat show="pieces" title="Cut it up first">
+
+The publisher’s original is 100 GB, far too large to send. **Encoding** squeezes it into versions that a line can carry, and it’s slow: a careful encoder needs 25 hours on one machine for the best version of one film.
+
+A second machine can’t help with a job that’s in one piece. So the film is cut into pieces of ten minutes, and each piece in each version is a job in a queue. Forty machines take what’s next. If one loses power, only its piece is done again. Small versions go first, so that something is ready early.
+
+A later step checks the result, writes a **playlist** and marks the film as ready.
+
+<CodeTabs label="Encode, list, choose" tabs={[{ name: 'Encode', lang: 'bash', code: SH }, { name: 'Playlist', lang: 'text', code: HLS }, { name: 'Player', lang: 'ts', code: TS }]} />
+
+<Book id="sdi" ch={14}>
+
+Xu’s video chapter spends most of its effort here as well. He treats encoding as a graph of small tasks with queues between them, so that each step can run in parallel and be repeated by itself when it fails.
+
+</Book>
+
+</Beat>
+
+<Beat show="adapt" title="Let the player choose">
+
+The server can’t know that a train is about to enter a tunnel. The player can, because it sees each piece take longer to arrive. So the choice is made there, every few seconds. This is <Term is="The player picks the version of each next piece to match the speed it measures. HLS and DASH are the common formats.">adaptive streaming</Term>.
+
+It keeps some seconds in hand, moves down when the line gets worse and climbs again carefully. What matters most is the smallest version. If that one doesn’t fit, the film stops.
+
+The top version matters less than people think. Above a certain size few eyes see the difference, and every reader on a fast line downloads it.
+
+</Beat>
+
+<Beat show="edge" title="Bring the films closer">
+
+Leeds has 40 Gbit/s, and one sea cable leads to Singapore. The shop puts **edge servers** in both places. Each finished piece crosses the long path once, at night, and is then served thousands of times from nearby. That’s a [CDN](/learn/cdn) with a very predictable customer.
+
+<Real name="Netflix" href="https://openconnect.netflix.com/Open-Connect-Overview.pdf">
+
+Netflix runs its own network of such servers, called Open Connect. It offers them to internet providers, who can install them inside their own networks. Because it can predict what people will watch, it fills them in quiet hours. Services in the cloud decide which server a player should use. In 2016 the company [put it like this](https://about.netflix.com/en/news/how-netflix-works-with-isps-around-the-globe-to-deliver-a-great-viewing-experience): nearly everything before you press play happens in Amazon’s cloud, and everything after it on their own network.
+
+</Real>
+
+<Book id="hpbn" ch="Building Blocks of TCP">
+
+Grigorik shows why distance costs speed as well as time. A connection may only have so much data on its way before it must hear back, and over a long path the answers come slowly. The same line can carry far more from a server that’s close.
+
+</Book>
+
+</Beat>
+
+<Beat show="tables" title="Facts in tables, films in files">
+
+Titles, versions and rights are small and belong together, so they sit in a relational database with a cache in front. “Stopped at 00:41:10” is written every few seconds by everybody who’s watching. That table is split across machines by reader.
+
+**Rights** differ by country. When someone presses play, the shop looks up where the request comes from, checks the table and answers with a signed address that expires. An edge refuses anything without a valid one. This is <Term is="Allowing or refusing something by the country a request comes from. Addresses can be disguised, so it’s a fence and not a wall.">geo-blocking</Term>.
+
+</Beat>
+
+<Beat show="whole" title="Premiere night">
+
+Search has its own index of titles, authors and voices. Comments are ordinary rows. A shared link is a [short link](/learn/url-shortener) with a minute in it. **Suggestions** are worked out overnight from what readers finished, and the same figures decide which films to copy to which edge.
+
+Theo watches one number: how many films have stopped, by country and kind of line. Then he asks what breaks first. It’s the Leeds edge. If it goes, the store can’t replace it, so players step down to small versions and the store carries what it can.
+
+On the night it does go, for twenty minutes. Britain sees softer fog.
+
+</Beat>

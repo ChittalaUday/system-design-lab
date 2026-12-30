@@ -1,0 +1,133 @@
+---
+summary: Design a link shortener from the estimate to the takedown, so that a printed address still works in ten years.
+level: Advanced
+minutes: 50
+objectives:
+  - Turn clicks and years into servers, disks and key length
+  - Make keys that never collide and can’t be guessed
+  - Choose between 301 and 302, and survive a viral link
+related: [caching, consistent-hashing, rate-limiting, latency-numbers-and-estimation]
+sources:
+  - { title: 'RFC 9110: HTTP Semantics, redirection codes', url: 'https://www.rfc-editor.org/rfc/rfc9110.html' }
+  - { title: 'Gone in Six Characters: Short URLs Considered Harmful for Cloud Services', url: 'https://arxiv.org/abs/1604.02734' }
+  - { title: 'Google: URL Shortener links will no longer be available', url: 'https://developers.googleblog.com/en/google-url-shortener-links-will-no-longer-be-available/' }
+  - { title: 'High Scalability: lessons learned at Bitly', url: 'https://highscalability.com/bitly-lessons-learned-building-a-distributed-system-that-han/' }
+  - { title: 'W3C: Cool URIs don’t change', url: 'https://www.w3.org/Provider/Style/URI' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, SQL, GO } from './code'
+
+<Beat show="wrong" title="The bookmark that sold another book">
+
+A book’s address on Inkwell is 90 characters long. Nobody types that from a bookmark, so Theo builds `inkw.ll` in an afternoon. A long address goes in and four characters come out. Mara prints 4,000 bookmarks for “A Field Guide to Fog”.
+
+In June a reader writes. She typed the address from her bookmark and got a book about rivers.
+
+Theo finds the row. A second book was given the same four characters, and it replaced the first. He can repair the table. He can’t repair the paper.
+
+</Beat>
+
+<Beat show="api" title="What the link promises">
+
+Priya starts with a list. A publisher can make a link, choose its name, give it an end date and delete it. A reader who opens it lands on the right page. It has to be quick, nearly always up, and good for **ten years**. Counting clicks would be nice.
+
+That gives three calls: create, open and delete. Creating and deleting need an **API key**, a secret that says which publisher is asking. With it, Inkwell can limit how many links each one makes, and nobody deletes a stranger’s. Opening needs nothing.
+
+</Beat>
+
+<Beat show="estimate" title="Ten years on one page">
+
+Publishers want to use it too. Priya guesses 40 new links a second, and 100 clicks for each. December is three times busier.
+
+The sums settle most of the design. Clicks outnumber new links a hundred to one, so opening must be cheap. The traffic is small. Disk isn’t: 6.3 TB, before copies.
+
+<Real name="Bitly" href="https://highscalability.com/bitly-lessons-learned-building-a-distributed-system-that-han/">
+
+A 2014 talk put Bitly at 6 billion clicks and 600 million new links a month. That’s ten to one. Measure your own ratio before you trust a round number.
+
+</Real>
+
+</Beat>
+
+<Beat show="keys" title="Why hashes collide">
+
+A key uses digits and both cases of the alphabet, which is <Term is="Counting with 62 symbols: 0 to 9, A to Z and a to z.">base62</Term>. Seven characters make 62⁷ keys, or 3.5 trillion.
+
+Theo had **hashed** each address and kept the first characters. It’s tidy, since the same address always gives the same key. But different addresses can share a beginning. With seven characters only one key in 280 is taken after ten years, and yet 23 million links are lost, because billions of new ones each take that small chance.
+
+If you hash, let the database refuse a taken key, and try again with something added.
+
+<Book id="sdi" ch={8}>
+
+Xu’s chapter compares the same two families: shorten a hash and deal with collisions, or give each link a unique number and write it in base62. It weighs a fixed length and extra checks against keys that grow and can be guessed.
+
+</Book>
+
+</Beat>
+
+<Beat show="guess" title="Unique, and hard to guess">
+
+A **counter** never repeats itself. It also puts every link in a row, so anyone can add one to a key and open somebody else’s.
+
+A **key service** makes random keys in advance, checks them, and hands each server a batch. If a server crashes, its batch is thrown away. There are plenty. And a key is never given out twice, even after its link is deleted, because an old bookmark may still be in a drawer.
+
+<Real name="Microsoft and Google" href="https://arxiv.org/abs/1604.02734">
+
+In 2016 two researchers showed that five- and six-character links could be tried one by one. They found private OneDrive files and shared map directions. A short link isn’t a lock.
+
+</Real>
+
+<CodeTabs label="Making and opening links" tabs={[{ name: 'Open, TypeScript', lang: 'ts', code: TS }, { name: 'Keys, SQL', lang: 'sql', code: SQL }, { name: 'Create, Go', lang: 'go', code: GO }]} />
+
+</Beat>
+
+<Beat show="store" title="Where the links live">
+
+Each click asks one question: what’s the address for this key? No joins, no ranges. A key-value store fits well, and so does a relational table with a primary key.
+
+One machine can’t hold ten years, so a hash of the key spreads the rows over seven **shards**. In front sits a cache. A few links get most of the clicks, so 16 GB answers about three in four.
+
+Links past their date are refused at once, and a slow job removes the rows at night.
+
+<Book id="ddia" ch={6}>
+
+Kleppmann compares splitting data by range with splitting it by hash. A hash spreads keys evenly and gives up reading them in order, which suits us. He warns that it can’t help when a single key is hot. That’s where this story goes next.
+
+</Book>
+
+</Beat>
+
+<Beat show="codes" title="301 or 302">
+
+A redirect can say **301**, moved for good, or **302**, over there for now. By the standard, a browser may keep a 301 unless you forbid it. That’s quick for the reader and saves you a click. You also can’t count that click, or change where it goes.
+
+Inkwell answers 302. Each click drops a note on a queue and is counted later, so slow statistics never hold a reader up.
+
+Being able to change a link matters for safety too. People hide bad pages behind short addresses. Inkwell checks each address when a link is made, and can take it down afterwards.
+
+</Beat>
+
+<Beat show="viral" title="Ninety thousand clicks for one key">
+
+On Sunday an author with millions of followers posts her link. The cache is split by key, so one server gets all of it. That server fills up, the overflow lands on one shard, and unrelated links on that shard fail as well.
+
+<Callout title="Copy what everybody wants">
+When one key is hot, more shards don’t help. Keep it in every redirect server for a few seconds.
+</Callout>
+
+Now 24 servers ask once every five seconds. The price is that a removed link lives five seconds longer.
+
+<Real name="Google" href="https://developers.googleblog.com/en/google-url-shortener-links-will-no-longer-be-available/">
+
+Google planned to switch off all goo.gl links in August 2025. More than 99% had seen no clicks in the month before it said so. After hearing from users, it kept the ones that were still in use.
+
+</Real>
+
+Mara reprints the bookmark. This time it says `inkw.ll/fog`, and under it, in small print, 2036.
+
+</Beat>

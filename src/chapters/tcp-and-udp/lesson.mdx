@@ -1,0 +1,114 @@
+---
+summary: Choose between data that always arrives and data that arrives on time, and know what each promise costs.
+level: Starter
+minutes: 30
+objectives:
+  - Watch TCP notice a lost packet and repair it
+  - Cause head-of-line blocking, then design it away
+  - Pick a transport for an order, a voice and a game
+related: [osi-model, ip, dns, long-polling-websockets-sse]
+sources:
+  - { title: 'RFC 9293: Transmission Control Protocol', url: 'https://www.rfc-editor.org/rfc/rfc9293' }
+  - { title: 'RFC 768: User Datagram Protocol', url: 'https://www.rfc-editor.org/rfc/rfc768' }
+  - { title: 'RFC 6298: Computing TCP’s Retransmission Timer', url: 'https://www.rfc-editor.org/rfc/rfc6298' }
+  - { title: 'RFC 9114: HTTP/3', url: 'https://www.rfc-editor.org/rfc/rfc9114' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY } from './code'
+
+<Beat show="reading" title="A reading, with interruptions">
+
+On Thursday evening Mara reads the first chapter of *The Salt Orchard* aloud, live, from the office. Two hundred people listen. While she reads, orders come in by phone, and the office types them in. Everything goes up the same line to the shop.
+
+In the first half, her voice keeps stopping. It halts in the middle of a word and then carries on, a little further behind each time.
+
+In the interval Theo changes how things are sent. Now her voice flows beautifully. It’s only on Friday that they find three orders with no address on them.
+
+“So we can have me or the orders,” says Mara.
+
+</Beat>
+
+<Beat show="ports" title="The right machine, the right program">
+
+The line between office and shop is ordinary: now and then it loses a <Term is="A small piece of data with an address on it. Everything sent over a network is cut into these.">packet</Term>. IP, which carries packets between machines, doesn’t mind. It tries once and promises nothing.
+
+Two protocols sit on top of IP and decide what to do about that. They’re called **TCP** and **UDP**. Both also add a **port**: a number that says which program on the machine a packet is for. Web pages wait on 443. Theo put orders on 9000 and the voice on 9001.
+
+</Beat>
+
+<Beat show="tcp" title="TCP: everything, in order">
+
+TCP first opens a connection with three short messages, the **three-way handshake**. That takes a full round trip before any data can go.
+
+After that it numbers what it sends. The far end answers with an <Term is="Short for acknowledgement: a reply that says which data has arrived, by naming the next byte it wants.">ACK</Term>. If no ACK comes in time, or several come back asking for the same thing, the sender sends the missing packet again. The program at the far end sees one tidy stream with nothing missing and nothing out of place.
+
+The price is time. TCP has to notice the loss, and then the repair has to cross the line. Until it lands, **everything behind the gap waits**. Those were Mara’s pauses.
+
+</Beat>
+
+<Beat show="pace" title="TCP also minds its speed">
+
+A fast sender can drown a slow receiver, so each ACK says how much more the receiver has room for. That’s <Term is="The receiver tells the sender how much it can take.">flow control</Term>.
+
+The line itself can be overfull too, and it can’t say so. TCP reads loss as a sign of a crowd. It starts slowly, speeds up while things go well, and cuts back sharply when a packet goes missing. That’s <Term is="Senders slow down when the network between them seems full.">congestion control</Term>. It’s a courtesy, and the internet depends on it.
+
+So a new connection is slow at first. Opening one for every small request is a poor habit; keep it open and use it again.
+
+<Book id="hpbn" ch="Building Blocks of TCP">
+
+Grigorik’s argument is that for most web pages, a wider line isn’t what you need. The handshake and the slow start are both paid for in round trips, so distance sets the pace. He would shorten the trip, reuse connections and send less.
+
+</Book>
+
+</Beat>
+
+<Beat show="udp" title="UDP: now, or not at all">
+
+UDP adds ports and a check for damaged data, and very little else. There’s no handshake, no ACK, no order and no repair. A packet arrives or it doesn’t, and the sender never finds out.
+
+For a voice, that’s a good bargain. A tenth of a second of silence passes unnoticed. The same tenth of a second, delivered late, is no use to anybody.
+
+It suits other things too. Looking up a name is one small question and one small answer, so a handshake would cost more than the work. UDP can also send one packet to many machines at once on a local network, which TCP can’t.
+
+What UDP leaves out becomes your job. If you need order, number the packets. If you need repairs, send spares. And if you send too fast, nothing will slow you down.
+
+<Book id="kurose" ch={3}>
+
+Kurose and Ross build a reliable protocol from nothing, one problem at a time: first damaged packets, then lost ones, then the long waits. By the end you’ve invented most of TCP. It’s a good way to see that each feature is there because something went wrong without it.
+
+</Book>
+
+</Beat>
+
+<Beat show="line" title="One line, two kinds of traffic">
+
+Theo’s first setup had sent the orders and the voice down one TCP connection. TCP saw a single stream. When a piece of an order was lost, Mara’s next words arrived safely and then sat there, held back, because something in front of them was missing. That’s **head-of-line blocking**.
+
+<Callout title="The rule to keep">
+Things that don’t depend on each other shouldn’t share one ordered line.
+</Callout>
+
+Browsers met the same problem with dozens of files on one connection. The answer was **QUIC**, a newer protocol built on top of UDP. It has TCP’s repairs and its manners, and keeps many separate streams, so a loss in one doesn’t hold up the others. HTTP/3 runs on it.
+
+<Real name="Google" href="https://research.google/pubs/the-quic-transport-protocol-design-and-internet-scale-deployment/">
+
+Google designed QUIC and tried it on its own traffic first, with Chrome at one end and services such as YouTube at the other. In a paper from 2017, the team estimated that QUIC already carried 7% of all internet traffic.
+
+</Real>
+
+</Beat>
+
+<Beat show="choose" title="Two questions for every message">
+
+By the next reading, the orders go by TCP and the voice by UDP. Each voice packet also carries a copy of the one before, so a single loss can’t be heard. Listeners are a third of a second behind Mara and nobody notices.
+
+<CodeTabs label="An order and a voice" tabs={[{ name: 'Python', lang: 'python', code: PY }, { name: 'TypeScript', lang: 'ts', code: TS }]} />
+
+One more thing about those orders. An ACK says that the shop’s *machine* has the bytes. It doesn’t say that the shop saved them. If it matters, the program should answer for itself.
+
+</Beat>

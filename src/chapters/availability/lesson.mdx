@@ -1,0 +1,114 @@
+---
+summary: Work out how often a system will be closed, then find out what the sum forgot.
+level: Starter
+minutes: 35
+objectives:
+  - Turn a number of nines into hours
+  - Work out availability for parts in a row and side by side
+  - Explain why the measured figure is worse than the sum
+related: [sla-slo-sli, clustering, disaster-recovery, load-balancing]
+sources:
+  - { title: 'Site Reliability Engineering: Embracing Risk', url: 'https://sre.google/sre-book/embracing-risk/' }
+  - { title: 'Availability in Globally Distributed Storage Systems, Ford et al.', url: 'https://research.google/pubs/availability-in-globally-distributed-storage-systems/' }
+  - { title: 'AWS: Availability with dependencies', url: 'https://docs.aws.amazon.com/whitepapers/latest/availability-and-beyond-improving-resilience/availability-with-dependencies.html' }
+  - { title: 'AWS: Availability with redundancy', url: 'https://docs.aws.amazon.com/whitepapers/latest/availability-and-beyond-improving-resilience/availability-with-redundancy.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { PY, TS } from './code'
+
+<Beat show="promise" title="“Always open”">
+
+A publisher wants to sell its new list only through Inkwell. It asks how dependable the shop is. “Always open,” says Mara, and shakes hands on it.
+
+Theo goes quiet and finds a pencil. An order needs the domain name, the network link, the load balancer, the shop server, the database and the card company. All six have to work. He looks up each one. They’re good: up 99.9% of the time.
+
+He does the sum twice, because he doesn’t like the answer.
+
+</Beat>
+
+<Beat show="nines" title="What a nine is worth">
+
+**Availability** is the share of time that a service works. People quote it in nines, and it’s easier to feel in hours. Three nines, 99.9%, means closed for almost nine hours a year. Four nines leaves 53 minutes, which is one slow lunch.
+
+It comes from two things you can measure: how long a part runs before it fails, and how long it takes to mend.
+
+<Callout title="Where the number comes from">
+Availability = time between failures ÷ (time between failures + time to mend). These are often written <Term is="Mean time between failures. Strictly, the formula uses the average working time before a failure, also called mean time to failure.">MTBF</Term> and <Term is="Mean time to repair.">MTTR</Term>.
+</Callout>
+
+A part that runs for 3,996 hours and takes 4 to mend is 99.9% available. Mend it twice as fast and you halve the closed time.
+
+</Beat>
+
+<Beat show="row" title="In a row, they multiply">
+
+If the shop needs all six, it’s open only while all six are up. Parts in a row, or in **series**, multiply: 0.999 six times over is 0.994. That’s 52 hours closed a year, from six parts that nobody would complain about.
+
+The chain is always worse than its worst link. And it grows by itself. Every service you add to the path of an order adds its own closed time.
+
+</Beat>
+
+<Beat show="side" title="Side by side, they help">
+
+Now put two servers next to each other, so that either can do the work. That’s **parallel**. The shop loses its servers only while both are broken at once. If each is down one hour in a thousand, both are down one hour in a million.
+
+<CodeTabs label="Both sums" tabs={[{ name: 'Python', lang: 'python', code: PY }, { name: 'TypeScript', lang: 'ts', code: TS }]} />
+
+Theo gives all six parts a second copy and works it out again. The shop will be closed for three minutes a year. He tells Mara, and she tells the publisher.
+
+</Beat>
+
+<Beat show="shared" title="The sum left something out">
+
+In March the building loses power for six hours. Both servers go dark. So do both databases.
+
+The sum multiplies two chances together, and that’s only allowed when the failures have nothing to do with each other. These copies shared a socket. Copies can also share a network cable, a password that expires, or a new version installed on both at noon.
+
+<Real name="Google" href="https://research.google/pubs/availability-in-globally-distributed-storage-systems/">
+
+Google studied failures across tens of its storage clusters for a year. The authors put about 37% of machine failures down to a shared cause, and tied most of the large bursts to a rack or a group of racks. Their conclusion is that a model without such bursts misses the thing that matters most.
+
+</Real>
+
+<Book id="ddia" ch={1}>
+
+Kleppmann separates a fault, where one part misbehaves, from a failure, where the whole service stops. The aim is to keep the first from becoming the second. He treats hardware faults as mostly unrelated. Software faults worry him more, because the same bug sits on every copy.
+
+</Book>
+
+</Beat>
+
+<Beat show="twins" title="A spare, or a twin">
+
+Theo moves the second copies to another building. It’s much better, and still not three minutes. The strip of small closings shows why. When a machine breaks, somebody or something has to notice, and the spare has to start. That’s five minutes, about twice a year, for each of six parts.
+
+This is **high availability**: failures are expected, and the gap is kept short. The other choice is **fault tolerance**. Two machines do the same work all the time, so when one breaks there’s no gap at all. It costs more, because the twin must be kept identical every moment. It doesn’t help against a bug that both twins run.
+
+</Beat>
+
+<Beat show="weeks" title="The same number, a different year">
+
+Availability adds up the closed time and says nothing about how it’s cut up. **Reliability** is the other question: how long will it run without a fault?
+
+A service that breaks for a minute nine times a week can still claim 99.9%. For a page that people reload, that may be fine. For a live reading it’s hopeless. Ask for both numbers.
+
+</Beat>
+
+<Beat show="bill" title="What Mara signs">
+
+Theo brings five designs and a price for each. Mara reads down the last two columns.
+
+She signs for 99.99%. DNS, the network link and the load balancer run two at once, because they’re cheap. The server, the database and the card company have a spare in the second building. “And what do I say instead of always?” she asks. “Fifty-three minutes,” says Theo.
+
+<Book id="sre" ch={3}>
+
+Google’s engineers argue that a service can be too reliable. Each nine costs more than the last, and slows down every change. Readers reach you over phones and home networks that fail more often than you do, so past some point they can’t tell. Choose the target on purpose, then spend what it allows.
+
+</Book>
+
+</Beat>

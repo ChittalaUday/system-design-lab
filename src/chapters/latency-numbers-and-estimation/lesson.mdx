@@ -1,0 +1,118 @@
+---
+summary: Know roughly how long things take, and work out how much of everything you need before you buy it.
+level: Starter
+minutes: 35
+objectives:
+  - Say which part of a request takes the time, and why
+  - Size storage, traffic and bandwidth within a factor of two
+  - Spot a slipped unit before it reaches the order form
+related: [caching, cdn, storage, capacity-laws]
+sources:
+  - { title: 'Designs, Lessons and Advice from Building Large Distributed Systems, Jeff Dean', url: 'https://www.cs.cornell.edu/projects/ladis2009/talks/dean-keynote-ladis2009.pdf' }
+  - { title: 'The Site Reliability Workbook: Introducing Non-Abstract Large System Design', url: 'https://sre.google/workbook/non-abstract-design/' }
+  - { title: 'Ping times between London and Singapore, WonderNetwork', url: 'https://wondernetwork.com/pings/London/Singapore' }
+  - { title: 'NIST: Prefixes for binary multiples', url: 'https://physics.nist.gov/cuu/Units/binary.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY, GO } from './code'
+
+<Beat show="question" title="Every book, everywhere">
+
+Mara comes back from a book fair with a plan. Readers should be able to open any book Inkwell sells and read it on the screen, page by page, as it was printed.
+
+“How many disks is that?” she asks. “And will it feel quick in Singapore?”
+
+Theo starts to say he’ll build a small version and see. Priya hands him an envelope and a pencil. “Ten minutes,” she says. “Then we’ll know if it’s five disks or five thousand.”
+
+</Beat>
+
+<Beat show="ladder" title="A few numbers worth knowing">
+
+Computers feel quick at everything, so it’s easy to miss that their parts differ by factors of a million. How long one thing takes is its <Term is="The time from asking for something to getting it.">latency</Term>. You need only the size of each number, not its digits.
+
+Memory answers in about 100 billionths of a second. An SSD takes a thousand times longer. A hard disk has to move an arm and wait for the platter to turn, which takes about 10 milliseconds.
+
+And a round trip from Leeds to Singapore takes about 170. The distance is 10,900 km. Light in glass covers 200,000 km a second, so even a perfectly straight cable would need 109 ms there and back. **Hardware gets faster every year. The planet stays the same size.**
+
+</Beat>
+
+<Beat show="trips" title="Count the trips">
+
+A new, encrypted connection makes one round trip to connect and another to agree on a key. Only then can the browser ask for the page. The first reply is small, because the sender starts gently and speeds up as replies come back. A large page therefore takes several more trips.
+
+So the useful question is rarely “how slow is the disk?” It’s “how many times do we cross the world, one after another?”
+
+<Book id="hpbn" ch="Primer on Latency and Bandwidth">
+
+Grigorik’s point is that latency and bandwidth are different things, and we keep buying the wrong one. You can add bandwidth by laying more cable. Latency is held back by the speed of light, so past a certain point a wider line does nothing for a page that needs many small trips.
+
+</Book>
+
+<Real name="Google" href="https://www.cs.cornell.edu/projects/ladis2009/talks/dean-keynote-ladis2009.pdf">
+
+In a 2009 talk, Jeff Dean lists “numbers everyone should know” and uses them to compare two designs for a page of 30 thumbnails. Reading them from disk one after another comes to 560 ms. Reading them all at once comes to about 18 ms, or 30 to 60 once disks vary. Nobody had to build either one to choose. (Networks and storage have improved since; the disk’s arm hasn’t, much.)
+
+</Real>
+
+</Beat>
+
+<Beat show="sum" title="The envelope">
+
+Now the disks. Theo writes one multiplication on each line, with its unit. A scanned page is about 500 KB. That’s a guess, so he underlines it.
+
+Three copies of 300 TB make 900 TB. Leave a fifth of each disk free and that’s 57 disks. If the pages turn out to be 400 KB or 600 KB, it’s 45 or 68. The answer is still a few shelves of disks: more than Theo’s desk holds, far less than a building.
+
+<Callout title="What an estimate is for">
+Aim to be right within a factor of two. That’s enough to choose a design, and it takes minutes.
+</Callout>
+
+<CodeTabs label="The envelope as code" tabs={[{ name: 'Python', lang: 'python', code: PY }, { name: 'TypeScript', lang: 'ts', code: TS }, { name: 'Go', lang: 'go', code: GO }]} />
+
+</Beat>
+
+<Beat show="evening" title="Nobody reads at the average">
+
+Half a million readers turn 60 pages a day each. That’s 30 million page turns. A day has 86,400 seconds, and calling it 100,000 is fine on an envelope. Either way it’s about 350 a second.
+
+But people read after dinner. At the busiest moment Inkwell expects four times the average, so about 1,400 a second. Each one is half a megabyte.
+
+That’s 700 megabytes a second, or 5.6 **gigabits**. Files are counted in bytes and lines are sold in bits, eight to the byte. The amount a line can carry per second is its **bandwidth**.
+
+</Beat>
+
+<Beat show="thousand" title="Wrong by a thousand">
+
+Theo’s first envelope said one disk would do. He had multiplied 300 pages by 500 KB and written 150 KB, when it’s 150 MB. The sum was right. The letter was wrong.
+
+Most bad estimates fail this way: a unit slips by a thousand, a zero goes missing, bytes are taken for bits. So check the answer against something you know. A whole book smaller than one of its pages can’t be right.
+
+There’s a smaller trap too. A **kilobyte** is 1,000 bytes and a **kibibyte** (KiB) is 1,024. Disks are sold in the first, memory in the second. The gap is 2% for kilobytes and 10% for terabytes, so it won’t sink an estimate.
+
+</Beat>
+
+<Beat show="limits" title="Three limits, one winner">
+
+Then Priya asks what happens with two million readers. The books take the same space, so 57 disks still hold them. But each hard disk manages about 70 small reads a second, because of that arm. At the evening peak they’d need 100.
+
+Every part has several limits: how much it holds, how many requests it answers and how many bytes it sends. Work out all of them. The largest one sets the bill.
+
+<Book id="workbook" ch={12}>
+
+Google’s engineers design a large system this way, on paper, number by number. In their example the data would fit on ordinary hard disks, but the disks couldn’t do enough small operations a second. They found that out with one division, and changed the design before building anything.
+
+</Book>
+
+<Book id="sdi" ch={2}>
+
+Xu’s advice is about habits: round boldly, write the units, write down what you assumed. The assumptions matter most, because they’re what somebody can correct.
+
+</Book>
+
+Inkwell buys 120 disks: one full set of books in Leeds and one in Singapore. Priya pins the envelope above the desk, with the 500 KB still underlined.
+
+</Beat>

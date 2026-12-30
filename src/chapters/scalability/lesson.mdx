@@ -1,0 +1,99 @@
+---
+summary: Grow by getting bigger, then by getting more, and find out what each way asks of your code.
+level: Starter
+minutes: 35
+objectives:
+  - Say when a bigger machine is the right answer
+  - Move state out so that any server can answer
+  - Spot the shared part that will fill up next
+related: [load-balancing, caching, sharding, capacity-laws]
+sources:
+  - { title: 'Stack Overflow: The Architecture, 2016 Edition, Nick Craver', url: 'https://nickcraver.com/blog/2016/02/17/stack-overflow-the-architecture-2016-edition/' }
+  - { title: 'The Twelve-Factor App: Processes', url: 'https://12factor.net/processes' }
+  - { title: 'AWS: Sticky sessions for a load balancer', url: 'https://docs.aws.amazon.com/elasticloadbalancing/latest/application/sticky-sessions.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { BEFORE, AFTER, PY } from './code'
+
+<Beat show="second" title="The second server empties the baskets">
+
+It’s the week of the summer sale and the shop is slow, so Theo adds a server at lunchtime. The graphs look better at once.
+
+Then the emails start. “I had three books in my basket and now I have none.” “They came back.” “They’ve gone again.”
+
+Theo reads the last one twice. A basket that comes and goes is a strange bug. He looks at which server answered each click, and stops thinking it’s strange.
+
+</Beat>
+
+<Beat show="up" title="First, a bigger machine">
+
+A system is **scalable** if it can take on more work when you give it more to work with. There are two ways to give it more.
+
+Until now Inkwell has done the first one: replace the machine with a bigger one. That’s **vertical scaling**, or scaling up. It asks nothing of the code, there’s one machine to look after, and everything stays in one place.
+
+It has three limits. The shop closes while the machine is swapped. If the machine dies, there’s nothing else. And the gains shrink, because threads on one machine queue for the same locks and the same memory, until you own the biggest there is.
+
+<Real name="Stack Overflow" href="https://nickcraver.com/blog/2016/02/17/stack-overflow-the-architecture-2016-edition/">
+
+Scaling up can take you a long way. In 2016 Stack Overflow kept its main data on SQL Server machines with 384 to 768 GB of memory each, one of them taking nearly all the load in each cluster. Its web servers were scaled out: nine of them in the main group. The team wrote that, by accident, they’d proved one was enough.
+
+</Real>
+
+</Beat>
+
+<Beat show="out" title="Then, more machines">
+
+The second way is to add machines of an ordinary size and share the work. That’s **horizontal scaling**, or scaling out. You can keep adding, a dead machine costs you only its share, and you can switch some off at night. Some hosts do that for you, by watching how busy the servers are. That’s called <Term is="Adding and removing servers by rule, for example when average processor use passes 60%.">autoscaling</Term>.
+
+The price is that you now have a distributed system. There’s a load balancer to run, releases to roll out in steps, and data that has to be somewhere. That last one is what bit Theo. Each server was keeping baskets in its own memory.
+
+</Beat>
+
+<Beat show="sticky" title="The quick fix that sticks">
+
+The fast answer is to send each reader back to the same server every time. These are **sticky sessions**, and most load balancers offer them. The emails stop.
+
+By evening Theo has seen the catch. The new server takes only newcomers, while the old ones keep the crowd they had. And when he restarts server 1 for an update, every basket on it is lost. For readers it’s the same bug, only less often.
+
+<Callout title="The question to ask of any server">
+If this machine vanished now, what would a reader lose?
+</Callout>
+
+</Beat>
+
+<Beat show="shared" title="Servers with nothing to lose">
+
+On Thursday the baskets move to a small store that every server can reach. A server now reads the basket, answers, and keeps nothing. A server like that is **stateless**, and any one can stand in for any other.
+
+<CodeTabs label="Moving the basket out" tabs={[{ name: 'Before', lang: 'ts', code: BEFORE }, { name: 'After', lang: 'ts', code: AFTER }, { name: 'Python', lang: 'python', code: PY }]} />
+
+The state hasn’t disappeared. It has been collected in one place that is built to look after it. Look for the other kinds too: uploaded files on a server’s disk, timers in its memory, a list of who’s logged in. A small amount can also travel with the reader, in a signed cookie.
+
+<Book id="sdi" ch={1}>
+
+Xu grows one server into a large system, a step at a time. Moving session data out of the web servers is the step that lets them be added and removed automatically. Before it, the number of servers is a decision. After it, it’s a dial.
+
+</Book>
+
+</Beat>
+
+<Beat show="limit" title="What fills up next">
+
+Every click now visits the basket store. Six servers do nicely. Twelve would wait at the same door, because the store can only answer so many questions a second.
+
+This happens each time you scale one part: the limit moves to the next. Stateless servers are the easy part. Stores are harder, because their state is the point of them, and much of this course is about how to split and copy them.
+
+<Book id="ddia" ch={1}>
+
+Kleppmann warns against calling a system scalable as if it were a badge. First describe the load with the numbers that matter for you, then ask what happens as each of them grows. A design that suits one kind of growth can be useless for another.
+
+</Book>
+
+Mara asks how many servers they need. “As many as you like,” says Theo. Then he looks at the store. “Up to about eight.”
+
+</Beat>

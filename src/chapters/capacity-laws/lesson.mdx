@@ -1,0 +1,113 @@
+---
+summary: Three short laws that say how much a system can hold, how far it can grow, and when growing makes it worse.
+level: Advanced
+minutes: 45
+objectives:
+  - Work out how many requests are inside a system at once
+  - Fit a scaling curve to a few small tests and predict a large one
+  - Tell which cost bends the curve, and change that one
+related: [scalability, load-stress-spike-soak-and-breakpoint-tests, benchmarks-that-lie, pools-memory-disk-and-network]
+sources:
+  - { title: 'A General Theory of Computational Scalability Based on Rational Functions, Neil Gunther', url: 'https://arxiv.org/abs/0808.1431' }
+  - { title: 'Improving Postgres Connection Scalability: Snapshots, Andres Freund', url: 'https://techcommunity.microsoft.com/blog/adforpostgresql/improving-postgres-connection-scalability-snapshots/1806462' }
+  - { title: 'JEP 444: Virtual Threads (its section on Little’s Law)', url: 'https://openjdk.org/jeps/444' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY } from './code'
+
+<Beat show="order" title="Sixteen more, please">
+
+Last spring the shop had 8 servers and handled 8,000 requests a second. Now it has 16 and handles 11,000. The summer sale will need more.
+
+Mara has the order form out. “So 32 will do what, sixteen thousand? Twenty?”
+
+Theo starts drawing a line through two dots. Priya takes the pencil away. “Two dots fit any line you like,” she says. “Give me a day in the test room.”
+
+</Beat>
+
+<Beat show="little" title="How many are inside">
+
+Priya starts with the shop as it is. If 8,000 requests arrive each second and each stays a hundredth of a second, how many are inside at any moment?
+
+<Callout title="Little’s law">
+Number inside = arrivals per second × seconds each one stays.
+</Callout>
+
+That’s 80. The law doesn’t care what’s in the box: a shop, a queue, a warehouse, a pool of connections. It needs only a steady state, where as many leave as arrive.
+
+Read it the other way and it’s a warning. If the database slows and each request takes a quarter of a second, 2,000 are inside. Each holds some memory and a connection. Nothing got busier, and the shop is full.
+
+</Beat>
+
+<Beat show="lock" title="The part that can’t be shared">
+
+Now, growth. Most of a request’s work can be done by any server. But before an order is accepted, one server has to hold the <Term is="Something only one worker may hold at a time, so that two of them can’t change the same thing at once.">lock</Term> on the stock count, and the others queue for it.
+
+**Amdahl’s law** says what that costs. If one part in twenty can’t be spread out, then a million servers are at most 20 times as fast as one. The other nineteen parts shrink to nothing, and that one remains.
+
+It’s a ceiling, and on paper you creep towards it for ever. It never says that adding a server makes things worse.
+
+</Beat>
+
+<Beat show="agree" title="The cost of staying in step">
+
+Something does, though. After each sale, a server tells all the others, so that nobody sells a copy that’s gone. With 8 servers that’s 28 pairs keeping in step. With 32 it’s 496. Servers grow in a line and **pairs grow with the square**.
+
+Neil Gunther put both costs in one formula, the **Universal Scalability Law**. One number for waiting on something shared, one for staying in agreement. The second is small at first. Later it’s everything, and the curve goes over the top and down.
+
+<Book id="release" ch="Stability Antipatterns">
+
+Nygard describes the same trap from the field. Instances that each talk to every other one are fine on a developer’s machine, where there’s one, and in a test with two. In production there are dozens, and the connections have multiplied while nobody was looking. He suggests a shared channel in place of point-to-point talk as the numbers grow.
+
+</Book>
+
+</Beat>
+
+<Beat show="fit" title="A curve through six tests">
+
+Priya tests 1, 8 and 16 machines, twice each. No two tests agree exactly, since a load test is always a few per cent off. A computer then finds the curve that misses them all by the least.
+
+Where you test matters. Small tests show how fast one server is, and nothing about the bend. Large ones show the bend. She tests at both ends and repeats those, because more dots in the middle say little.
+
+<CodeTabs label="Fit it yourself" tabs={[{ name: 'Python', lang: 'python', code: PY }, { name: 'TypeScript', lang: 'ts', code: TS }]} />
+
+The answer for 32 servers is **about 9,600 a second**: fewer than 16 do now. Leave out any one test and it still falls between 9,100 and 10,200. The curve tops out somewhere near 18 servers.
+
+It’s a prediction, so she says what would prove it wrong: “If 20 servers do more than 13,000, I’ve missed something.” Mara puts the pen down.
+
+</Beat>
+
+<Beat show="terms" title="Which cost is the large one">
+
+Everyone at Inkwell complains about the stock lock, so Theo offers to spend a month on it. Priya shows him the bars. At 32 servers a request waits 4 ms for the lock and spends 19 ms on agreement. Fixing the lock would gain a tenth.
+
+At 8 servers the two were about equal. The largest cost depends on the size, so **measure at the size you’re going to**.
+
+<Book id="sysperf" ch={2}>
+
+Gregg collects these models in his chapter on method, next to the ones for queues. He uses them for a practical purpose: a measurement that falls below the model’s curve tells you to go and look for something the model doesn’t know about.
+
+</Book>
+
+<Real name="PostgreSQL" href="https://techcommunity.microsoft.com/blog/adforpostgresql/improving-postgres-connection-scalability-snapshots/1806462">
+
+Before version 14, each PostgreSQL query that took a snapshot had to look through an entry for every open connection. So connections that were doing nothing still slowed down the ones that were. In Andres Freund’s tests, 48 busy connections managed about 1,040,000 transactions a second alone and 370,000 beside 10,000 idle ones. After the change they managed about 1,100,000 either way.
+
+</Real>
+
+</Beat>
+
+<Beat show="shape" title="Bend the curve">
+
+You can buy your way along a curve. To get off it you have to change the design. There are three usual ways: **share less**, by holding the lock only while counting. **Talk less**, by sending sales through one shared topic, which others read when they can. Or **split up**, into groups of servers that share nothing with each other.
+
+Each has a price. With a topic, a stock count can be a moment old, so the lock still decides who gets the last copy. With groups, some requests have to ask a second group.
+
+Inkwell takes the short lock and the topic. Priya tests it small again, and the new curve gives 21,700 for 28 servers. The sale brings 18,000. Mara signs a form for twelve servers, and keeps the pencil sketch.
+
+</Beat>

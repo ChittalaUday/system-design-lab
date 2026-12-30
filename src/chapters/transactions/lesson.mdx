@@ -1,0 +1,113 @@
+---
+summary: When two transactions run at once, their steps can mix. Learn which mixtures do harm, and what stops each one.
+level: Advanced
+minutes: 50
+objectives:
+  - Recognise six accidents from the order of the steps
+  - Say which isolation level stops each one, on your own database
+  - Choose the weakest level that’s still correct, or fix the code instead
+related: [acid-and-base, distributed-transactions, sql-databases, databases-and-dbms, idempotency]
+sources:
+  - { title: 'PostgreSQL: Transaction Isolation', url: 'https://www.postgresql.org/docs/current/transaction-iso.html' }
+  - { title: 'Hermitage: testing transaction isolation levels', url: 'https://github.com/ept/hermitage' }
+  - { title: 'A Critique of ANSI SQL Isolation Levels, Berenson and others', url: 'https://arxiv.org/abs/cs/0701157' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { SQL, TS, GO } from './code'
+
+<Beat show="last" title="The last signed copy, sold twice">
+
+There is one signed copy of *Nine Small Rivers*. At 10:14 and eleven seconds, two readers press Buy. Both are thanked for their order.
+
+“It was in a transaction,” says Theo. He shows Priya the code: read the stock, check it’s more than zero, set it to zero, save the order. All of it between `BEGIN` and `COMMIT`.
+
+Priya reads it twice. The code is fine. Two copies of it, running in the same second, aren’t.
+
+</Beat>
+
+<Beat show="life" title="The life of a transaction">
+
+A transaction is **active** while its statements run. When the last one is done it’s **partially committed**: finished, and not yet safe. Once its log is on disk it’s **committed**, and nothing can take it back.
+
+The other road starts with a problem. An error, a crash or the database itself can stop it, and it has **failed**. Its changes are undone, and it’s **aborted**. Either way it ends up **terminated**, with its locks released.
+
+All that is about one transaction. The rest of this chapter is about two.
+
+</Beat>
+
+<Beat show="reads" title="Three surprises while reading">
+
+A database runs many transactions at once and mixes their steps. How much one may notice of another is its **isolation level**. Weak levels allow three surprises when reading.
+
+- **Dirty read:** you see a change that isn’t finished. Mara types £1.49 by mistake and takes it back, and somebody has already bought at that price.
+- **Non-repeatable read:** you read a row twice and get two answers, because someone committed in between. The reader is shown £9.99 and charged £14.99.
+- **Phantom:** you search twice and a new row has joined. The report counts three orders, then adds up four.
+
+**Read committed** stops the first. It’s the default in PostgreSQL. **Repeatable read** also stops the second. In the SQL standard it may still allow phantoms, but PostgreSQL’s doesn’t: the whole transaction reads from one <Term is="The state of the data at one moment. Later changes by others aren’t visible in it.">snapshot</Term>.
+
+</Beat>
+
+<Beat show="fixes" title="When writes cover each other">
+
+The signed copy is a **lost update**. Both transactions read 1, and both wrote 0. The second write covered the first as if it had never been. No dirty data was read, so read committed is no help.
+
+You can raise the level. On PostgreSQL, repeatable read notices that the row has changed since the snapshot, and cancels the second transaction. The code then has to run it again.
+
+Or you can fix the code and keep the level. Let the `UPDATE` do the check. Or lock the row while reading it, with `FOR UPDATE`. In both, the second reader waits a moment and then sees the truth.
+
+<CodeTabs label="Ways to write it safely" tabs={[{ name: 'SQL', lang: 'sql', code: SQL }, { name: 'Run it again (TypeScript)', lang: 'ts', code: TS }, { name: 'Version number (Go)', lang: 'go', code: GO }]} />
+
+<Book id="sdi2" ch={7}>
+
+Xu and Lam meet the same trouble in a hotel booking system, where two guests want the last room. They compare locking the row, checking a version number and adding a constraint to the table. The best choice depends on how often people really collide. A lock is wasted if they rarely do, and version checks mean many retries if they often do.
+
+</Book>
+
+</Beat>
+
+<Beat show="skew" title="When nobody touches the same row">
+
+On Saturdays one packer must stay. The app lets you leave if two are on shift. Two packers press “leave” together. Each transaction counts two, and each changes its own row. On Saturday nobody is packing.
+
+This is **write skew**. The rule covers several rows, and each transaction broke it a little by changing a different one. There’s no clash on any single row, so repeatable read lets it through.
+
+**Serializable** stops it. The result must be the same as if the transactions had run one after another. PostgreSQL watches for reads and writes that cross, and cancels one of them. The other way is to lock every row the rule depends on.
+
+<Book id="ddia" ch={7}>
+
+Kleppmann gives write skew a whole section, because it’s the one people don’t expect. He shows that it’s a pattern: you search, you decide on the strength of what you found, and your write would have changed the search. Bookings, usernames and spending limits all fit it. He then compares three ways to be serializable: one at a time, with locks, or by checking at the end.
+
+</Book>
+
+</Beat>
+
+<Beat show="levels" title="Same name, different promise">
+
+A level’s name tells you less than you’d think. **Read uncommitted** shows dirty data on MySQL, and on PostgreSQL it’s the same as read committed. MySQL’s default is repeatable read, and it doesn’t stop a lost update when the program reads first and writes the answer later. PostgreSQL’s does.
+
+<Callout title="Before you rely on a level">
+Look up what it means on your database, in your version. Then try the accident you fear, by hand, in two windows.
+</Callout>
+
+<Real name="Hermitage" href="https://github.com/ept/hermitage">
+
+Hermitage is a set of scripts that try each accident on real databases, one line at a time. Its results show that Oracle’s “serializable” is really snapshot isolation, so write skew can get through. The PostgreSQL in this chapter’s lab was checked in the same spirit: we ran every shuffle on PostgreSQL 18, and the counts agreed.
+
+</Real>
+
+</Beat>
+
+<Beat show="dead" title="Two people in a narrow corridor">
+
+Locks bring one more accident. One transaction moves a copy from Leeds to Rotterdam, and another moves one back. Each locks its first row, then wants the other’s. That’s a **deadlock**: both would wait for ever.
+
+The database notices the circle and cancels one. You can make deadlocks rare by always locking rows in the same order. You can’t rule them out, so every transaction should be written so that it can run again. That means no emails and no card payments in the middle of one. Those belong to [the next chapter](/learn/distributed-transactions).
+
+Inkwell stays on read committed, and the signed copy is sold by one careful `UPDATE`. Reports get repeatable read. The packers’ rule takes locks. The reader who lost out gets an unsigned copy, and a note from Mara, which is signed.
+
+</Beat>

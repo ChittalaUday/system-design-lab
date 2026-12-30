@@ -1,0 +1,12 @@
+---
+// A definition on demand. Native popover: click, tap or Enter opens it, Escape or clicking away closes it.
+const { is } = Astro.props
+const id = 't' + Math.random().toString(36).slice(2, 8)
+---
+<button type="button" popovertarget={id} style={`anchor-name:--${id}`} class="term"><slot /></button><span id={id} popover style={`position-anchor:--${id}`} class="def">{is}</span>
+<style>
+  .term { text-decoration: underline dotted; text-decoration-color: var(--edge); text-underline-offset: 4px; }
+  .term:hover { text-decoration-color: var(--tint); }
+  .def { width: max-content; max-width: min(20rem, 90vw); padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--popover); color: var(--popover-foreground); font-size: 0.875rem; line-height: 1.45; box-shadow: 0 8px 28px rgb(0 0 0 / 0.14); }
+  @supports (anchor-name: --a) { .def { position: absolute; inset: auto; margin: 0.35rem 0; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline; } }
+</style>

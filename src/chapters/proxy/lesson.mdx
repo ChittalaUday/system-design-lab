@@ -1,0 +1,112 @@
+---
+summary: Put something patient between slow readers and busy servers, and know what it takes on.
+level: Starter
+minutes: 35
+objectives:
+  - Show why a shop can be full while its processor is idle
+  - Size a proxy’s buffers and time limits
+  - Tell a forward proxy, a reverse proxy and a load balancer apart
+related: [load-balancing, cdn, api-gateway, ssl-tls-mtls]
+sources:
+  - { title: 'nginx: proxy buffering directives', url: 'https://nginx.org/en/docs/http/ngx_http_proxy_module.html' }
+  - { title: 'Gunicorn: Deploy', url: 'https://gunicorn.org/deploy/' }
+  - { title: 'RFC 9110: HTTP Semantics, section 3.7 on intermediaries', url: 'https://www.rfc-editor.org/rfc/rfc9110.html' }
+  - { title: 'How we built Pingora, Cloudflare', url: 'https://blog.cloudflare.com/how-we-built-pingora-the-proxy-that-connects-cloudflare-to-the-internet/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { NGINX, GO, SQUID } from './code'
+
+<Beat show="trains" title="Full, with nothing to do">
+
+At ten past six the shop stops letting people in. It happens every weekday, and it’s over by seven.
+
+Theo looks for whatever is working too hard and finds nothing. The processor is 5% busy. The database is bored. Yet all forty of the shop’s workers are taken, and readers at home are looking at a blank page.
+
+“Who’s on the site at ten past six?” asks Mara. People on trains, with one bar of signal.
+
+</Beat>
+
+<Beat show="held" title="Eight seconds of standing still">
+
+A <Term is="A process or thread that handles one request at a time.">worker</Term> takes a request, makes the page and sends it. Making it takes a twentieth of a second. Sending it takes as long as the reader’s connection needs. A page of 320 KB, with its scripts and styles, takes eight seconds to reach a phone at 40 KB a second.
+
+For those eight seconds the worker can’t do anything else. It’s holding the rest of the page, waiting for the phone to take another piece.
+
+<Callout title="How many workers are taken">
+Workers held = pages a second × seconds each page holds one.
+</Callout>
+
+Five phones a second, eight seconds each, is forty workers. The shop is full, and nobody has asked it for anything hard. Adding workers only raises the number of slow phones it takes.
+
+</Beat>
+
+<Beat show="counter" title="Someone patient at the front">
+
+Theo puts a small program in front of the shop. Readers now talk to it, and it talks to the shop.
+
+The worker hands over the whole page at the speed of the local network and starts on the next one. The program keeps the page in memory and feeds it to the phone, however long that takes. Keeping it is called **buffering**. A program that stands in front of servers and answers for them is a **reverse proxy**.
+
+<Real name="Gunicorn and nginx" href="https://gunicorn.org/deploy/">
+
+Gunicorn runs Python web applications, by default with workers that take one request each. Its deployment guide says such workers must sit behind a proxy that buffers slow clients. Without one, a few deliberately slow visitors can take the site down. It recommends nginx.
+
+</Real>
+
+</Beat>
+
+<Beat show="cost" title="Who should do the waiting">
+
+The proxy isn’t faster at waiting. It’s cheaper. It handles thousands of connections in one process and needs only the page itself for each. A worker carries a whole copy of the application.
+
+Buffers still have to be sized. If a page doesn’t fit, the worker waits until the rest does, so half a buffer saves about half the wait. nginx sets aside 32 or 64 KB per connection unless told otherwise, and can spill the rest to disk. Compressing pages makes them smaller and quicker to leave, and uses more processor time.
+
+Then there are phones that stop reading altogether. The proxy hangs up after a time limit. Too short, and it cuts off everybody in a tunnel. Too long, and it keeps pages for phones that are never coming back.
+
+One thing must not be buffered: a page that streams updates as they happen.
+
+</Beat>
+
+<Beat show="door" title="The front door does more">
+
+Now that every request passes one place, other jobs move there. The proxy ends the reader’s encrypted connection, so the certificate lives on one machine. It compresses, keeps copies of common pages and sends each address to the right server. The shop’s own servers no longer need to be reachable from the internet.
+
+<CodeTabs label="Three proxies" tabs={[{ name: 'nginx', lang: 'nginx', code: NGINX }, { name: 'Go', lang: 'go', code: GO }, { name: 'Squid', lang: 'ini', code: SQUID }]} />
+
+It has a price. The shop sees every request coming from the proxy, so the reader’s address has to travel in a header, usually `X-Forwarded-For`. Anyone can write that header, so trust it only from your own proxy. And if the only proxy stops, so does the shop.
+
+<Book id="hpbn" ch="Transport Layer Security (TLS)">
+
+Grigorik gives another reason to end the encrypted connection early. Setting one up takes several trips between the two ends. If the end is a machine near the reader, those trips are short, and the long distance to the shop can use a connection that is already open.
+
+</Book>
+
+</Beat>
+
+<Beat show="compare" title="Isn’t that a load balancer?">
+
+Often it’s the same program. A load balancer’s job is to share work between several servers. A reverse proxy’s job is to stand in for them, and it’s useful even when there is only one.
+
+Some load balancers work lower down, moving packets without reading requests. They’re quick, but they can’t hold a page for a train, choose by address or compress anything. nginx, HAProxy and Envoy can do both jobs. Cloudflare wrote its own, Pingora. By reusing connections better, it cut one customer’s new connections to its servers by 160 times.
+
+</Beat>
+
+<Beat show="office" title="The same idea, facing out">
+
+The next week Mara asks for something that sounds different. The office needs one way out to the internet, with a short list of blocked sites and one log.
+
+That’s a **forward proxy**. It stands in front of the people, and websites see the proxy’s address. For encrypted sites it normally sees which site was visited and not what was said. Squid is a well-known one.
+
+<Book id="kurose" ch={2}>
+
+Kurose and Ross meet the proxy as a shared cache: a university or a provider keeps copies of what its people fetch, so fewer requests cross the slow link outside. The proxy is a server to the browser and a client to the website, both at once.
+
+</Book>
+
+The rule for telling them apart is whose side it’s on. At ten past six the next evening, the trains are as slow as ever. The proxy holds two hundred pages, the shop uses three workers, and nobody notices.
+
+</Beat>

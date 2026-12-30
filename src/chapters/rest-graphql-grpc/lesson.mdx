@@ -1,0 +1,123 @@
+---
+summary: Choose how programs talk to each other by counting trips, bytes and queries, and change an API without breaking old code.
+level: Intermediate
+minutes: 45
+objectives:
+  - Say what REST, GraphQL and gRPC each make easy and hard
+  - Count what one request really costs, on the network and in the database
+  - Change a field that old programs still read
+related: [api-gateway, sql-databases, caching, long-polling-websockets-sse]
+sources:
+  - { title: 'Architectural Styles, chapter 5: REST, Roy Fielding', url: 'https://ics.uci.edu/~fielding/pubs/dissertation/rest_arch_style.htm' }
+  - { title: 'GraphQL: Performance', url: 'https://graphql.org/learn/performance/' }
+  - { title: 'Protocol Buffers: Encoding', url: 'https://protobuf.dev/programming-guides/encoding/' }
+  - { title: 'gRPC: Core concepts', url: 'https://grpc.io/docs/what-is-grpc/core-concepts/' }
+  - { title: 'The GitHub GraphQL API', url: 'https://github.blog/developer-skills/github/the-github-graphql-api/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { REST, GQL, PROTO, LOADER } from './code'
+
+<Beat show="slices" title="Three slices of one book">
+
+Three requests land on Theo’s desk in a week. The app team wants titles, prices, authors and stars, and nothing else. A partner shop wants nearly everything about each book. The warehouse wants shelf, stock and weight, two thousand times a second.
+
+They all call the same address and all get the same large record. The app’s users pay for the data. The warehouse network is half full of blurbs.
+
+“Who reads the blurb in the warehouse?” asks Mara. Nobody does.
+
+</Beat>
+
+<Beat show="rest" title="REST: things with addresses">
+
+An **API** is the agreed way one program asks another for something. The most common style on the web is **REST**. Each thing, or <Term is="Anything with an address: a book, an order, a list of reviews.">resource</Term>, has an address. Standard HTTP verbs act on it: `GET` reads, `POST` creates, `PUT` and `PATCH` change, `DELETE` removes. A status code says how it went.
+
+Requests are **stateless**: each carries everything needed to answer it. And because a `GET` is only an address, browsers and caches along the way can keep the answer.
+
+That makes REST easy to try, easy to cache and a safe choice for strangers. It’s what most public APIs use.
+
+</Beat>
+
+<Beat show="much" title="Too much, and too little">
+
+The trouble is that one record must suit everyone. The app draws a list of twenty books and shows a sixteenth of the bytes it receives. That’s **over-fetching**. The record also lacks the author’s name and the stars, so the app has to ask again. That’s **under-fetching**, and it costs another trip.
+
+One cure is an address made for each screen. It works well, until there are forty screens and each new one waits for the server team.
+
+<Real name="GitHub" href="https://github.blog/developer-skills/github/the-github-graphql-api/">
+
+When GitHub announced its GraphQL API, it named this problem in its own REST API. Responses were bloated and still lacked things people needed, so a complete view could take two or three calls. The REST API was behind over 60% of requests to its database tier.
+
+</Real>
+
+</Beat>
+
+<Beat show="query" title="GraphQL: ask for what you want">
+
+In **GraphQL** the client writes down the fields it wants, and the answer has that shape. There’s one address. The server publishes a **schema**: every type, every field and what it holds. Queries read, **mutations** change, and **subscriptions** keep sending.
+
+<CodeTabs label="One book in each style" tabs={[{ name: 'REST', lang: 'http', code: REST }, { name: 'GraphQL', lang: 'graphql', code: GQL }, { name: 'gRPC', lang: 'proto', code: PROTO }, { name: 'Batching', lang: 'ts', code: LOADER }]} />
+
+The app gets its screen in one trip, and its team can design the next one alone. It suits products with many screens over connected data.
+
+The freedom has a price. Queries are usually sent as a `POST`, which web caches skip. And a client can ask for something enormous, so limit how deep and how large a query may be.
+
+</Beat>
+
+<Beat show="loop" title="One request, a hundred queries">
+
+On the server, each field is filled in by a small function called a **resolver**. The books resolver runs one query. Then the author resolver runs for each book, and so does the one for stars.
+
+Fifty books make 101 queries. This is the [N+1 problem](/learn/sql-databases) again, hidden behind a request that looks cheap.
+
+The cure is **batching**. Collect the author numbers from all fifty books, then ask for them together. Three queries do the work of 101.
+
+</Beat>
+
+<Beat show="bytes" title="gRPC: agree the shape first">
+
+**gRPC** treats a call to another machine like calling a function. Both sides share a file that describes the functions and messages, and tools write the code for each language from it. Messages use **Protocol Buffers**, a compact binary format where a number stands for each field name.
+
+It runs over HTTP/2, so one connection carries many calls, and either side can send a stream. That suits constant calls between your own services.
+
+A person can’t read the messages, and a browser can’t make these calls without a helper in between. Gzip narrows the gap in size, too, since JSON’s repeated names shrink well. The saving in reading and writing them remains.
+
+<Book id="ddia" ch={4}>
+
+Kleppmann encodes one small record in several formats and compares the bytes. He shows that field numbers do more than save space. They’re what lets old and new code read each other’s messages, as long as nobody changes what a number means.
+
+</Book>
+
+</Beat>
+
+<Beat show="change" title="Changing a field others read">
+
+Rotterdam sells in euros, so `price` needs a currency. Theo turns it from a number into an object. The new app is perfect. Last year’s app is on half the phones, and it breaks in a different way for each style.
+
+<Callout title="Add, don’t change">
+Give the new meaning a new name or number. Keep the old one until you can see that nobody asks for it.
+</Callout>
+
+When a change can’t be made by adding, run two versions side by side for a while.
+
+<Book id="micro" ch={5}>
+
+Newman calls this avoiding **lockstep** releases, where everyone must upgrade together. He suggests changes that only add, readers that ignore what they don’t know, and tools that compare schemas and catch a breaking change before it ships.
+
+</Book>
+
+</Beat>
+
+<Beat show="now" title="What the shop does now">
+
+The app speaks GraphQL, with lookups batched. Partners use REST, and a cache answers most of them. The warehouse uses gRPC, and its link is nearly quiet.
+
+No style is best. Ask who’s calling. Strangers and pages worth caching point to REST. Many screens with different needs point to GraphQL. Busy calls between your own services point to gRPC.
+
+Three styles are also three things to know and look after. A smaller shop should pick one, and it would probably be REST.
+
+</Beat>

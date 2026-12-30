@@ -1,0 +1,110 @@
+---
+summary: Decide how much one caller may ask for, count it honestly across several servers, and turn the rest away politely.
+level: Intermediate
+minutes: 40
+objectives:
+  - Compare five ways to count requests
+  - Slip a burst past a naive limit, then stop it
+  - Hold one limit across several servers
+related: [api-gateway, circuit-breaker, caching, idempotency]
+sources:
+  - { title: 'RFC 6585: status code 429, Too Many Requests', url: 'https://www.rfc-editor.org/rfc/rfc6585' }
+  - { title: 'Cloudflare: How we built rate limiting capable of scaling to millions of domains', url: 'https://blog.cloudflare.com/counting-things-a-lot-of-different-things/' }
+  - { title: 'Stripe: Scaling your API with rate limiters', url: 'https://stripe.com/blog/rate-limiters' }
+  - { title: 'nginx: the limit_req module', url: 'https://nginx.org/en/docs/http/ngx_http_limit_req_module.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, LUA, NGINX } from './code'
+
+<Beat show="greedy" title="The best customer never buys">
+
+Inkwell’s traffic has grown five times over since Monday. Mara is pleased, until she looks at the orders. They haven’t moved.
+
+Theo finds one visitor that asks for the price of every book, and starts again as soon as it has finished. It belongs to a price-comparison site. It’s breaking no rule, because there isn’t one. It’s also 80% of the traffic, and the readers are waiting four seconds for a page.
+
+“Do we block it?” asks Theo. “It sends us customers,” says Mara. “Make it wait its turn.”
+
+</Beat>
+
+<Beat show="no" title="Say no, and say when">
+
+A **rate limiter** counts what each caller asks for and refuses the part above a limit. It protects the shop from floods, from broken scripts that retry for ever and from people guessing passwords. It keeps the bill down, and it stops one caller from using everybody’s share.
+
+Over HTTP the refusal is status **429, Too Many Requests**. A `Retry-After` header can say how long to wait. A well-written client obeys it.
+
+First decide who counts as one caller. An account or an API key is best. An IP address is what you have for strangers, but a whole office can share one.
+
+</Beat>
+
+<Beat show="edge" title="Count to a hundred, start again">
+
+The first version is a **fixed window**. Keep one number per caller. Add one for each request, refuse above 100, and go back to zero every five seconds.
+
+It’s small and quick, and it forgets everything at the edge. A caller who sends 100 requests just before the edge and 100 just after is within the limit both times. The shop gets 200 in under a second. Programs that run on the clock do this without meaning any harm.
+
+</Beat>
+
+<Beat show="sliding" title="A window that slides">
+
+A **sliding log** keeps the time of every request it let in, and counts those from the last five seconds. It’s exact. It also stores 100 times for every caller at a limit of 100, and that adds up over a million callers.
+
+A **sliding window counter** keeps two numbers: this window’s count and the last one’s. It takes a share of the old count, as large as the part of the old window still in view, and adds the new one. That assumes the old requests were evenly spread. If they all came at the end, it lets too much through.
+
+<Real name="Cloudflare" href="https://blog.cloudflare.com/counting-things-a-lot-of-different-things/">
+
+Cloudflare chose this estimate for its own limiter, because two numbers per counter is little to store and quick to update. When they checked it against 400 million real requests, 0.003% had been wrongly allowed or refused.
+
+</Real>
+
+</Beat>
+
+<Beat show="buckets" title="Two buckets">
+
+Opening the Inkwell app sends 20 requests at once, and then nothing for a while. That’s an honest burst. How should a limit treat it?
+
+A **token bucket** fills with tokens at a steady rate, up to its size. Each request takes one. A caller who has been quiet has a full bucket and can spend it all at once. Stripe and Amazon’s API Gateway both say they limit this way.
+
+A **leaky bucket** holds the requests themselves, and lets them out at a steady rate. What doesn’t fit is refused. The shop behind sees a smooth flow, and the reader waits. nginx’s request limiter works like this unless you tell it not to delay.
+
+<Callout title="What a token bucket lets through">
+At most, in any stretch of time: one full bucket + the tokens earned in that time.
+</Callout>
+
+</Beat>
+
+<Beat show="race" title="Three gates, one number">
+
+Inkwell has three gates in front of the shop. If each keeps its own count, 100 becomes 300. If each allows a third, a caller who happens to land on one gate is cut off early.
+
+So they share a number in Redis. Theo writes it the obvious way: read the count, check it, write it back. It passes his tests. Then a burst arrives, and dozens of requests read the same number before any of them has written. This is a <Term is="A bug that depends on which of two things happens first.">race condition</Term>, and it only shows in a crowd.
+
+The cure is to check and count in **one step that nothing can interrupt**. Redis runs a script from start to finish before it does anything else.
+
+<CodeTabs label="A shared limiter" tabs={[{ name: 'Redis script', lang: 'lua', code: LUA }, { name: 'TypeScript', lang: 'ts', code: TS }, { name: 'nginx', lang: 'nginx', code: NGINX }]} />
+
+<Book id="sdi" ch={4}>
+
+Xu sets out the same five rules and what each one costs. He then moves to several servers and names the two problems you’ve just met: requests that race each other to the counter, and counters that don’t agree between servers.
+
+</Book>
+
+</Beat>
+
+<Beat show="now" title="Decide what happens when it breaks">
+
+The shared count is now part of every request. It adds a couple of milliseconds, and one day it will be down. For a shop, it’s better to let people in with a rough local limit than to close. For a password form, it’s better to refuse.
+
+<Book id="sre" ch={21}>
+
+This chapter argues that a limit for each customer is only the first line of defence. Servers should also know when they themselves are too busy and refuse the least important work first. Clients should notice that they’re being refused and send less, because even saying no takes effort.
+
+</Book>
+
+The robot now gets 80 requests every five seconds, and pages are quick again. Mara writes to its owner and offers a price file once a day. It’s what they wanted all along.
+
+</Beat>

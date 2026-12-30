@@ -1,0 +1,111 @@
+---
+summary: Six shapes for keeping data, the question each one answers fast, and the questions it can’t answer at all.
+level: Starter
+minutes: 35
+objectives:
+  - Match a job to a data model by the question it asks
+  - Predict what an unplanned question will cost
+  - Weigh the best store for each job against the number you have to run
+related: [sql-databases, sql-vs-nosql, sharding, caching]
+sources:
+  - { title: 'Dynamo: Amazon’s Highly Available Key-value Store', url: 'https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf' }
+  - { title: 'Discord: How Discord Stores Billions of Messages', url: 'https://discord.com/blog/how-discord-stores-billions-of-messages' }
+  - { title: 'Gorilla: A Fast, Scalable, In-Memory Time Series Database', url: 'https://www.vldb.org/pvldb/vol8/p1816-teller.pdf' }
+  - { title: 'Apache Cassandra: Introduction to data modeling', url: 'https://cassandra.apache.org/doc/latest/cassandra/developing/data-modeling/intro.html' }
+  - { title: 'Neo4j: Graph database concepts', url: 'https://neo4j.com/docs/getting-started/appendix/graphdb-concepts/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, CQL, CYPHER } from './code'
+
+<Beat show="jam" title="A table called things">
+
+It started as a shortcut. Theo needed somewhere to put reviews, so he made a table called `things`. Then baskets went in. Then visits to each page, and who bought what.
+
+Now 10,000 visits a second pour into the same table that holds the baskets. Mara asks for a chart of last month’s visits. While it’s being drawn, nobody can save a basket.
+
+“What do all these rows have in common?” asks Priya. Theo thinks about it. “They’re all things,” he says.
+
+</Beat>
+
+<Beat show="sealed" title="Fetch the whole thing by its name">
+
+**NoSQL** is a loose name for databases that don’t use tables and joins as their main idea. Most were built for one kind of question, and are very good at it.
+
+A **key-value** store is the smallest idea. Give it a key, and it gives back a value. It doesn’t look inside, so it’s fast and easy to spread over many machines. Baskets fit well: the shop always knows whose basket it wants. Redis and DynamoDB are often used this way.
+
+A **document** store also keeps whole things under a key, usually as <Term is="A text format of named fields, lists and nested objects.">JSON</Term>. It can see the fields, so you can index one and search by it. Two documents needn’t have the same fields. That suits book pages, where one has maps and another is a candle. MongoDB is the best-known example.
+
+<CodeTabs label="The same shop, asked four ways" tabs={[{ name: 'Key-value, document', lang: 'ts', code: TS }, { name: 'Wide column', lang: 'sql', code: CQL }, { name: 'Graph', lang: 'cypher', code: CYPHER }]} />
+
+</Beat>
+
+<Beat show="wide" title="Long lists, kept in order">
+
+Reading history is different. It’s billions of small rows, always being added to, and always read the same way: this reader, latest first.
+
+A **wide-column** store groups rows by a <Term is="The part of the key that decides which machine a row lives on. Rows with the same partition key are stored together.">partition key</Term> and sorts them inside each group. Asking for the latest 50 means going to one place and reading 50 neighbours. New rows are written to a log and sorted later, so writes are cheap. Cassandra, ScyllaDB and HBase work this way.
+
+The price is that you choose the question first. Cassandra has no joins, and its own guide says to design one table for each query.
+
+<Real name="Discord" href="https://discord.com/blog/how-discord-stores-billions-of-messages">
+
+Discord kept chat in MongoDB until around 100 million messages, when the data and its index no longer fit in memory and response times became hard to predict. They moved to Cassandra. The partition key is the channel plus a ten-day window, so opening a channel reads neighbours, and no single group grows for ever.
+
+</Real>
+
+</Beat>
+
+<Beat show="graph" title="Following links">
+
+“Readers also bought” is about the links. From a book, go to its buyers, then to everything they bought. Each step fans out.
+
+In a **graph** store, a link is stored next to the thing it belongs to, so following one is cheap. Neo4j is the usual example. For one short, fixed step, plain lists of ids do nearly as well. A graph pays off when you follow several steps, or when the path changes from question to question. It’s also hard to split over machines, because links cross any line you draw.
+
+<Book id="ddia" ch={2}>
+
+Kleppmann sorts these models by how things relate. If your data is a tree, and you load the whole tree at once, documents fit. When many things point at many other things, documents get awkward and tables with joins do better. When the links are the main interest, a graph is the natural shape.
+
+</Book>
+
+</Beat>
+
+<Beat show="points" title="Numbers over time">
+
+Visits a second, temperatures, prices: one number, one time, for ever. Nobody edits them. People ask for ranges and averages.
+
+A **time-series** store is built for this. It keeps each series together, packs neighbours tightly and throws away or thins out old data on a schedule. Prometheus, InfluxDB and TimescaleDB are examples. In a paper, Facebook’s team report squeezing a point from 16 bytes to 1.37 on average.
+
+<Book id="sdi2" ch={5}>
+
+Xu and Lam design a monitoring system and look at what it stores. Writes never stop, and reads come in bursts when somebody opens a dashboard. They argue that a general database could be made to cope, with expert tuning, and that a store made for time series does it by default.
+
+</Book>
+
+</Beat>
+
+<Beat show="many" title="Several shapes in one box">
+
+A **multi-model** database offers more than one shape. PostgreSQL stores tables and can also index inside JSON. ArangoDB does documents and graphs. Each shape works, at some distance from the best.
+
+That distance often doesn’t matter. While the data fits in one server’s memory, nearly everything is quick. And every extra kind of database is another thing to back up, watch and understand at three in the morning.
+
+<Callout title="Start from the question">
+Write down what each job asks, how often, and how big it will get. The shape follows from that. If you can’t say which question is too slow, you don’t need another database yet.
+</Callout>
+
+</Beat>
+
+<Beat show="list" title="One thing leaves the table">
+
+Priya writes six jobs on the whiteboard, and beside each the question it asks. The visits stand out: most of the rows, none of the rules, and a chart that blocks everyone.
+
+They move the visits to a time-series store that week. The baskets, reviews and the rest get proper tables of their own, in the database Inkwell already runs. The table called `things` is gone by Friday.
+
+Theo is delighted with the new store, and starts looking around for what else could move.
+
+</Beat>

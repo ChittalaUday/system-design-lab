@@ -1,0 +1,24 @@
+---
+import { Code } from 'astro:components'
+const { label, tabs } = Astro.props as { label: string; tabs: { name: string; lang: any; code: string }[] }
+---
+<code-tabs class="block">
+  <div class="flex items-center justify-between gap-3 pb-2">
+    <div role="tablist" aria-label={label} class="flex gap-1 rounded-lg bg-secondary p-0.5">
+      {tabs.map((t, i) => <button role="tab" aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1} class="rounded-md px-3 py-1 text-[0.8125rem] font-medium text-muted-foreground aria-selected:bg-card aria-selected:text-foreground aria-selected:shadow-xs">{t.name}</button>)}
+    </div>
+    <button data-copy class="rounded-md px-2 py-1 text-[0.8125rem] text-link hover:bg-accent">Copy</button>
+  </div>
+  {tabs.map((t, i) => <div role="tabpanel" aria-label={t.name} hidden={i !== 0}><Code code={t.code.trim()} lang={t.lang} themes={{ light: 'github-light', dark: 'github-dark' }} defaultColor={false} /></div>)}
+</code-tabs>
+<script>
+  customElements.define('code-tabs', class extends HTMLElement {
+    connectedCallback() {
+      const tabs = [...this.querySelectorAll<HTMLElement>('[role=tab]')], panels = [...this.querySelectorAll<HTMLElement>('[role=tabpanel]')]
+      const pick = (n: number, focus = false) => { tabs.forEach((t, i) => { t.setAttribute('aria-selected', String(i === n)); t.tabIndex = i === n ? 0 : -1; panels[i].hidden = i !== n }); if (focus) tabs[n].focus() }
+      tabs.forEach((t, i) => { t.onclick = () => pick(i); t.onkeydown = e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) pick((i + d + tabs.length) % tabs.length, true) } })
+      const copy = this.querySelector<HTMLElement>('[data-copy]')!
+      copy.onclick = async () => { try { await navigator.clipboard.writeText(panels.find(p => !p.hidden)!.innerText); copy.textContent = 'Copied' } catch { copy.textContent = 'Copy failed' } setTimeout(() => (copy.textContent = 'Copy'), 1500) }
+    }
+  })
+</script>

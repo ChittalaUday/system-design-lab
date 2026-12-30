@@ -1,0 +1,110 @@
+---
+summary: Put something between the sender and the receivers, and decide whether it should forget a message or keep it.
+level: Intermediate
+minutes: 35
+objectives:
+  - Keep taking orders while a team is down
+  - Tell a queue from a log by what happens after a message is read
+  - Choose one or the other for a given team, with a reason
+related: [message-queues, publish-subscribe, enterprise-service-bus, event-driven-architecture]
+sources:
+  - { title: 'RabbitMQ: AMQP 0-9-1 model explained', url: 'https://www.rabbitmq.com/tutorials/amqp-concepts' }
+  - { title: 'RabbitMQ: Streams', url: 'https://www.rabbitmq.com/docs/streams' }
+  - { title: 'Apache Kafka: Introduction', url: 'https://kafka.apache.org/intro/' }
+  - { title: 'Publishing with Apache Kafka at The New York Times', url: 'https://www.confluent.io/blog/publishing-apache-kafka-new-york-times/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY, JAVA } from './code'
+
+<Beat show="fails" title="No email, so no book">
+
+When a reader buys a book, checkout calls the warehouse, then accounts, then the mailer. On Wednesday the mailer’s machine restarts for an update and takes eleven minutes over it.
+
+For eleven minutes, nobody can buy anything. The books are there and the payments work. Checkout waits for an answer about an email, gets none, and tells the reader that something went wrong.
+
+“We turned away forty people,” says Mara, “because we couldn’t say thank you.”
+
+</Beat>
+
+<Beat show="middle" title="Something that holds the message">
+
+Checkout doesn’t need the email to be sent now. It needs to know that it *will* be sent.
+
+A **message broker** is a server whose job is to take a message, keep it safe and pass it on. Checkout hands over “order 5120 was placed” and moves on. The mailer collects it when it can. The two no longer have to be up at the same time, and checkout no longer needs to know who’s listening.
+
+The price is time and certainty. Checkout knows the message was accepted. It doesn’t know when the email goes out. So a broker suits news and jobs. It doesn’t suit a question that the reader is waiting on, such as whether the card was accepted.
+
+</Beat>
+
+<Beat show="models" title="One of you, or all of you">
+
+There are two ways to hand messages out. In **point-to-point**, each message goes to one receiver. Three pickers share one list of parcels, and no parcel is picked twice on purpose. They’re called <Term is="Workers that read from the same queue. Each message goes to only one of them.">competing consumers</Term>.
+
+In **publish-subscribe**, each message goes to every team that asked for it. Orders need this between teams: the warehouse, accounts and the mailer must all hear about order 5120.
+
+Most systems use both. The news goes to every team, and inside each team the workers share it out.
+
+</Beat>
+
+<Beat show="queue" title="Handled, so forgotten">
+
+Brokers also differ in what they do *after* a message is read. The traditional kind keeps a **queue**. A worker takes a message, does the work and sends an <Term is="Short for acknowledgement: the worker tells the broker that it has finished with a message.">ack</Term>. The broker then deletes it. If the worker dies first, the message goes back to be taken by somebody else.
+
+That fits jobs. Any free worker can take the next one, a slow job holds up only the worker that has it, and the queue stays short.
+
+<CodeTabs label="Send, work, read" tabs={[{ name: 'Checkout, TypeScript', lang: 'ts', code: TS }, { name: 'Queue, Python', lang: 'python', code: PY }, { name: 'Log, Java', lang: 'java', code: JAVA }]} />
+
+</Beat>
+
+<Beat show="log" title="Read, and still there">
+
+In March, accounts ships a mistake. For most of a morning it rounds every sum the wrong way. The fix takes a minute. The orders are another matter: they were read, acked and deleted.
+
+The other kind of broker keeps a **log**. Messages are added at the end, and reading removes nothing. Each team stores only its place, called an <Term is="The position of a message in the log. A reader saves the offset it has reached.">offset</Term>. To redo a morning, it moves its place back. A team that starts next year can read from the beginning. This style is often called **event streaming**.
+
+<Callout title="When does it forget?">
+A queue forgets a message once it’s handled. A log forgets it once it’s old. Both can surprise you.
+</Callout>
+
+<Real name="The New York Times" href="https://www.confluent.io/blog/publishing-apache-kafka-new-york-times/">
+
+The Times put every article it has published since 1851 into one Kafka log that never forgets. Systems such as search build their own store by reading that log. To change a search index, the team fills a new one from the beginning and switches over, which they found less error-prone than changing the live one.
+
+</Real>
+
+</Beat>
+
+<Beat show="parts" title="What a log is bad at">
+
+One reader can only go so fast, so a log is cut into **partitions**. Each partition is read in order by one worker of a team. That keeps related messages in order, which a queue with several workers can’t promise.
+
+It also ties workers down. Four pickers on three partitions means one picker with nothing to do. And a five-minute parcel holds up everything behind it in its partition, while the picker next door stands idle.
+
+<Book id="ddia" ch={11}>
+
+Kleppmann sets the two designs side by side. Where each message is slow to handle and order doesn’t matter, he favours the kind of broker that hands messages out one by one and deletes them. Where messages are many, quick to handle and need their order, the log works well. He also likes what a log does for mistakes: reading is harmless, so you can try again.
+
+</Book>
+
+</Beat>
+
+<Beat show="now" title="Three teams, two answers">
+
+Priya writes down what each team needs after a bad day. The warehouse and the mailer do jobs, so they get queues. Accounts keeps facts, so it reads a log that remembers fifty minutes. Many brokers offer both now. RabbitMQ began with queues and added streams. Kafka, Amazon SQS and Google Pub/Sub are other names you’ll meet.
+
+The broker is now the one thing everybody needs, so Theo runs it on three machines that copy each other. It still does one small thing: carry messages. It doesn’t change them or decide what they mean. A middle that does is an [enterprise service bus](/learn/enterprise-service-bus), and the shop will try that too.
+
+<Book id="eip" ch="Message Channel">
+
+Hohpe and Woolf treat a channel as a design decision, not as plumbing. The sender and the receiver agree on a named place for one kind of message. Who’s on the other end can change without either of them knowing.
+
+</Book>
+
+The mailer restarts again in April. Forty emails go out eleven minutes late, and nobody writes in.
+
+</Beat>

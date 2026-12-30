@@ -1,0 +1,47 @@
+---
+import '@/styles/global.css'
+import Sidebar from '@/components/navigation/Sidebar.astro'
+import CommandPalette from '@/components/navigation/CommandPalette'
+import Rewards from '@/components/rewards/Rewards'
+import { Menu, PanelLeft, SunMoon } from 'lucide-react'
+const { title, description, current } = Astro.props
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script is:inline>
+      try { var t = localStorage.getItem('sdl-theme') } catch (e) {}
+      if (t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark')
+    </script>
+  </head>
+  <body>
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-1.5 focus:text-primary-foreground">Skip to content</a>
+    <header class="bar sticky top-0 z-40 flex h-13 items-center gap-2 border-b px-3 sm:px-4">
+      <button popovertarget="sidebar" class="grid size-9 place-items-center rounded-md hover:bg-accent lg:hidden" aria-label="Open the curriculum"><Menu className="size-5" /></button>
+      <a href="/" class="flex items-center gap-2 rounded-md px-1 text-[0.9375rem] font-semibold tracking-[-0.01em]">
+        <svg viewBox="0 0 24 24" class="size-6" fill="var(--card)" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="m12 11 9 4.5-9 4.5-9-4.5z" /><path d="m12 7.2 9 4.5-9 4.5-9-4.5z" /><path d="m12 3.4 9 4.5-9 4.5-9-4.5z" stroke="var(--tint)" /></svg>
+        <span class="max-[420px]:sr-only">System Design Lab</span>
+      </a>
+      <div class="ml-auto flex items-center gap-1">
+        <CommandPalette client:idle current={current} />
+        <Rewards client:idle />
+        <button id="focus" class="hidden size-9 place-items-center rounded-md hover:bg-accent lg:grid" aria-label="Hide or show the sidebar" title="Hide or show the sidebar"><PanelLeft className="size-[1.125rem]" /></button>
+        <button id="theme" class="grid size-9 place-items-center rounded-md hover:bg-accent" aria-label="Switch between light and dark" title="Switch between light and dark"><SunMoon className="size-[1.125rem]" /></button>
+      </div>
+    </header>
+    <div class="flex">
+      <Sidebar current={current} />
+      <main id="main" class="min-w-0 flex-1"><slot /></main>
+    </div>
+    <script>
+      import { toggleFocus, toggleTheme } from '@/lib/chrome'
+      document.getElementById('theme')!.onclick = toggleTheme
+      document.getElementById('focus')!.onclick = toggleFocus
+    </script>
+  </body>
+</html>

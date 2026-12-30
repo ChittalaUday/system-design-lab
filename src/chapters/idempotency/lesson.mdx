@@ -1,0 +1,118 @@
+---
+summary: Make a request safe to send again, so a lost message never costs a reader twice.
+level: Intermediate
+minutes: 40
+objectives:
+  - Say why a lost reply is worse than a lost request
+  - Give each order a key, and use it in the right order
+  - Survive double taps, restarts and late copies
+related: [timeouts-retries-and-tail-latency, message-queues, distributed-transactions, transactions]
+sources:
+  - { title: 'RFC 9110, section 9.2.2: Idempotent Methods', url: 'https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2' }
+  - { title: 'IETF draft: The Idempotency-Key HTTP Header Field', url: 'https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/' }
+  - { title: 'Stripe API reference: Idempotent requests', url: 'https://docs.stripe.com/api/idempotent_requests' }
+  - { title: 'Amazon Builders’ Library: Making retries safe with idempotent APIs', url: 'https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, SQL, APP } from './code'
+
+<Beat show="taps" title="Pay, pay, pay">
+
+A reader buys *The Salt Orchard* on a train. She taps **Pay**, the train enters a tunnel and nothing happens. She taps again. Then once more.
+
+On Monday she sends Inkwell a picture of her card statement. £14.99, three times. She also has three copies.
+
+“Tell people to tap once,” says Theo. “They did tap once,” says Mara, holding up another letter. “The app tried again by itself.”
+
+</Beat>
+
+<Beat show="silence" title="Two kinds of silence">
+
+When no answer comes, one of two things has happened. The request never arrived, and nothing was charged. Or the request arrived, the card was charged and the **reply** got lost.
+
+The app can’t tell which. Giving up loses an order in the first case. Trying again charges twice in the second.
+
+<Book id="ddia" ch={8}>
+
+Kleppmann builds a whole chapter on this. A network may lose, delay or repeat what you send, and the sender only sees that no reply came. So he advises against guessing, and for designs that work whichever it was.
+
+</Book>
+
+</Beat>
+
+<Beat show="methods" title="Some requests don’t mind">
+
+An operation is **idempotent** if doing it twice leaves things as they were after doing it once. “Set the stock to 12” is. “Take one off the stock” isn’t.
+
+HTTP makes the same promise for some of its methods. `GET`, `PUT` and `DELETE` are defined as idempotent, so a client may repeat them after a silence. `POST` has no such promise, and `POST` is what a payment uses. The definition is about the effect on the server. The second `DELETE` may well answer “not found”.
+
+So write “set to” where you can. Where you can’t, the server needs a way to recognise a request it has already met.
+
+</Beat>
+
+<Beat show="key" title="Give the order a key">
+
+When the reader confirms her basket, the app makes a long random number. It sends that **idempotency key** with the payment, and sends the same one with every retry.
+
+Checkout keeps each key together with the answer it gave. If the key comes back, it returns the saved answer and charges nothing.
+
+Make the key once for each **intention**, not once for each try. A new key for each try tells checkout that the reader wants another book. If she really does buy a second copy tomorrow, that’s a new basket and a new key.
+
+<Real name="Stripe" href="https://docs.stripe.com/api/idempotent_requests">
+
+Stripe’s version 1 API accepts a key on every `POST`. It saves the first result, even if that was a server error, and gives it back to any repeat. It also compares the details, and refuses a key that returns with a different request. Keys can be removed once they’re at least 24 hours old.
+
+</Real>
+
+</Beat>
+
+<Beat show="claim" title="Claim it before you charge">
+
+Theo’s first version looked for the key, charged the card and then wrote the key down. Two quick taps both looked, both found nothing and both charged.
+
+The key has to be written **first**, in a way that only one request can win. A unique column in the database does that: the second insert fails. That request is told the first is still working, usually with status 409, and asks again later.
+
+<CodeTabs label="A payment that runs once" tabs={[{ name: 'Checkout', lang: 'ts', code: TS }, { name: 'Database', lang: 'sql', code: SQL }, { name: 'App', lang: 'ts', code: APP }]} />
+
+</Beat>
+
+<Beat show="crash" title="The gap you can’t close alone">
+
+There’s one hole left. Checkout charges the card and then restarts, before it can write down that it did. The claim is there, with no result. Was the card charged? The database can’t say.
+
+Only the card company knows, so give it the key as well. Checkout asks again with the same key, and hears that it’s already done.
+
+<Callout title="The rule for a chain of services">
+Pass the same key to everyone who does part of the work. Each must recognise a repeat for itself.
+</Callout>
+
+<Book id="ddia" ch={12}>
+
+Kleppmann returns to this near the end of his book. TCP and the database each remove repeats within their own piece of the journey, and neither can see the reader tapping again. The check has to run the whole way, with an identifier that starts in the reader’s own device.
+
+</Book>
+
+</Beat>
+
+<Beat show="consumer" title="Queues repeat themselves too">
+
+The same thing happens without any readers. Most message queues promise <Term is="Every message arrives, and some may arrive more than once.">at-least-once</Term> delivery, so the warehouse sometimes gets the same order twice.
+
+An **idempotent consumer** keeps the ids of the messages it has handled. The id and the work go into one database transaction. If they were saved apart, a crash between them would lose the order or repeat it.
+
+</Beat>
+
+<Beat show="cost" title="What it costs">
+
+Every payment now makes an extra write, and the table needs clearing out. Clear it too soon and a late copy looks new. Inkwell keeps keys for a day, because no phone keeps trying for that long.
+
+The code is harder as well. Someone has to decide what happens to a claim nobody finished, and whether a refused card may be tried again with the same key. For a search or a page of reviews, it isn’t worth it. For money it is.
+
+The reader gets two refunds and keeps the extra books. Next time, she taps Pay four times between Leeds and York. She’s charged once.
+
+</Beat>

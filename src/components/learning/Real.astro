@@ -1,0 +1,8 @@
+---
+// How a real company or system does it, with a link to where they say so.
+const { name, href } = Astro.props as { name: string; href: string }
+---
+<aside class="rounded-xl bg-card px-5 py-4" aria-label={`In production: ${name}`}>
+  <p class="text-[0.9375rem] font-semibold"><a href={href} class="text-foreground hover:text-link">In production: {name}</a></p>
+  <div class="mt-1.5 text-base [&>*+*]:mt-3"><slot /></div>
+</aside>

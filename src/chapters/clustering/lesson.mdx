@@ -1,0 +1,118 @@
+---
+summary: Let a second machine take over when the first one stops, without ever ending up with two in charge.
+level: Intermediate
+minutes: 40
+objectives:
+  - Choose how long to wait before replacing a silent machine
+  - Cause a split brain, then make it impossible
+  - Say how many failures a cluster can survive
+related: [load-balancing, replication, consensus-quorums-and-clocks, availability]
+sources:
+  - { title: 'GitHub: October 21 post-incident analysis', url: 'https://github.blog/news-insights/company-news/oct21-post-incident-analysis/' }
+  - { title: 'etcd: Frequently Asked Questions', url: 'https://etcd.io/docs/v3.5/faq/' }
+  - { title: 'In Search of an Understandable Consensus Algorithm (Raft), Ongaro and Ousterhout', url: 'https://raft.github.io/raft.pdf' }
+  - { title: 'Pacemaker: Fencing', url: 'https://clusterlabs.org/projects/pacemaker/doc/2.1/Pacemaker_Explained/html/fencing.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { GO, TS, SQL } from './code'
+
+<Beat show="twice" title="Two labels for every parcel">
+
+In the Leeds stockroom, one computer decides which order is packed next and prints its label. In spring it broke down and nothing left the building for a day. So Theo bought a second one, to take over if the first ever stops.
+
+On Thursday morning a builder drills through a cable. By lunch, 140 readers have been sent the same book twice.
+
+“Which of the two went wrong?” asks Mara.
+
+Theo has read both logs. “Neither,” he says. “They were each in charge.”
+
+</Beat>
+
+<Beat show="silence" title="How the spare finds out">
+
+Machines that work together as one are a **cluster**, and each of them is a **node**. In the stockroom, one node leads and the other stands by.
+
+Several times a second the leader sends a small “I’m here”, called a <Term is="A small message sent at regular times to show that a machine is still working.">heartbeat</Term>. If the spare hears nothing for a while, it takes over. That’s **failover**.
+
+How long is a while? If it’s too short, one slow moment on the network replaces a healthy leader. If it’s too long, the stockroom stands idle whenever there’s a real breakdown. You pick a number, and you live with one of the two.
+
+</Beat>
+
+<Beat show="shapes" title="One working, or both">
+
+Theo’s pair is **active-passive**. It’s easy to reason about, since only one node ever does anything. You pay for a machine that mostly waits, and the changeover takes a moment.
+
+In an **active-active** cluster every node works. Nothing sits idle, and when one stops the others are already busy with the same job. There are two catches. Each node needs enough room to carry its neighbour’s share, and two nodes may now change the same thing at the same time.
+
+What you gain either way is a service that outlives any one machine, that you can repair without closing, and that can grow by adding nodes.
+
+</Beat>
+
+<Beat show="kinds" title="Isn’t this load balancing?">
+
+They’re often drawn the same way, and they answer different questions. A load balancer shares requests out among servers that needn’t know about each other. If one dies, the rest have nothing to discuss.
+
+The nodes of a cluster do know each other. They keep track of who is in, and they agree on who does what. You need that when a job must be done by exactly one of them, or when they look after the same data.
+
+Some clusters exist for speed. A forecasting centre splits one enormous sum over thousands of machines, and nobody minds much if a run has to start again.
+
+</Beat>
+
+<Beat show="same" title="Silence doesn’t say why">
+
+When the drill went through, machine A was fine. It couldn’t hear B, but it had orders to print, and it printed them. B heard nothing, did what Theo had told it to do, and took over.
+
+This is called **split brain**: a cluster falls into parts, and each part believes it’s the whole. A longer wait wouldn’t have helped. The cable was out all morning.
+
+<Book id="ddia" ch={8}>
+
+Kleppmann spends this chapter on what a machine can’t know. A missing answer may mean a dead machine, a slow one or a broken network, and no amount of waiting tells you which. His way out is that a node shouldn’t trust its own judgement. The group decides, even about whether the node itself is still alive.
+
+</Book>
+
+</Beat>
+
+<Beat show="votes" title="More than half">
+
+Theo adds a third machine and a rule: nobody leads without the votes of **more than half of all the nodes**, counting the ones that don’t answer. That number is the <Term is="The smallest number of members who must agree before a group may act.">quorum</Term>. Two halves of a cluster can’t both have more than half.
+
+The rule works in the other direction too. A leader that can’t reach a majority stops, before the others have had time to replace it.
+
+With two nodes the majority is two, so losing either one stops the work. Four can lose only one, the same as three. That’s why clusters come in threes, fives and sevens.
+
+<Callout title="What a majority costs">
+A cluster that votes would rather stop than disagree. If more than half of it is gone, the rest wait.
+</Callout>
+
+<Book id="dbint" ch={10}>
+
+Petrov goes through several ways to elect a leader, and keeps returning to the same worry: many of them can leave you with two after the network splits. An election alone doesn’t settle it. Something has to need a majority.
+
+</Book>
+
+</Beat>
+
+<Beat show="asleep" title="The leader that slept through it">
+
+There’s one hole left. A machine can freeze for some seconds: a slow disk, or a pause to tidy memory. The others vote and move on. Then it wakes in the middle of a sentence and finishes it. No vote can stop a machine that hasn’t heard about the vote.
+
+So each new leader gets a higher number, and puts it on every sheet. The printer remembers the highest it has seen and refuses anything lower. Keeping an old leader away from the work is called **fencing**. Some clusters do it more bluntly, and switch the old machine’s power off.
+
+<CodeTabs label="Leading, and being refused" tabs={[{ name: 'Go', lang: 'go', code: GO }, { name: 'TypeScript', lang: 'ts', code: TS }, { name: 'SQL', lang: 'sql', code: SQL }]} />
+
+<Real name="GitHub, October 2018" href="https://github.blog/news-insights/company-news/oct21-post-incident-analysis/">
+
+Maintenance cut GitHub’s main US data centre off from its network for 43 seconds. The machines elsewhere had a majority, and correctly moved the databases’ leaders to the other coast. But the old side held a few seconds of changes that nobody had copied. The two sides couldn’t be joined up without losing something, and the service ran badly for more than 24 hours while people sorted it out.
+
+</Real>
+
+Votes chose one leader. They couldn’t copy the data that hadn’t arrived yet, and that’s the subject of [replication](/learn/replication).
+
+Inkwell’s stockroom now has three machines, a wait of about two seconds and a printer that checks numbers. Theo tries it out by unplugging the cable himself, on a quiet Monday.
+
+</Beat>

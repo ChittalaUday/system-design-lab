@@ -1,0 +1,108 @@
+---
+summary: Decide how much you can afford to lose and how long you can be closed, then prove you can come back.
+level: Intermediate
+minutes: 35
+objectives:
+  - Set an RTO and an RPO, and price them
+  - Lose data to an untested backup, in safety
+  - Protect against a flood and a mistake with one budget
+related: [availability, replication, storage, sla-slo-sli]
+sources:
+  - { title: 'GitLab: Postmortem of database outage of January 31', url: 'https://about.gitlab.com/blog/postmortem-of-database-outage-of-january-31/' }
+  - { title: 'AWS: Disaster recovery options in the cloud', url: 'https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html' }
+  - { title: 'PostgreSQL: Continuous archiving and point-in-time recovery', url: 'https://www.postgresql.org/docs/current/continuous-archiving.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { SH, CONF } from './code'
+
+<Beat show="flood" title="Water in Leeds">
+
+It has rained for four days. At six in the morning the river comes over the wall and into the Leeds data centre, and Inkwell goes dark.
+
+Nobody is hurt. The orders database is under half a metre of water. So are the backups, which run every night and are kept on the next shelf.
+
+“We do have a copy somewhere else,” says Theo. He finds it by lunchtime: a file from the spring. Priya asks when anyone last restored one of these backups. She’s careful to say restored, not made.
+
+</Beat>
+
+<Beat show="twoclocks" title="Two questions to ask first">
+
+Some failures are bigger than one machine: a flood, a fire, a whole region without power. **Disaster recovery** is the plan for getting back from those. It starts with two numbers, and the business picks them, because they cost money.
+
+<Callout title="The two promises">
+RPO, the recovery point objective: how much recent data you may lose. RTO, the recovery time objective: how long you may be closed.
+</Callout>
+
+They’re separate. With nightly backups and a room full of ready machines, you’d reopen the same afternoon and still lose a day of orders.
+
+The RPO comes from how often you copy data, plus the time a copy takes to arrive. The RTO comes from everything between “it’s gone” and “we’re open”: noticing, deciding, finding machines, loading data and sending readers to the new place.
+
+</Beat>
+
+<Beat show="sites" title="What’s waiting for you">
+
+You can prepare a little or a lot.
+
+- **Backups only.** Cheap. After the flood you still have to find machines.
+- A **cold site** has space, power and machines, all switched off. You start them, then load a backup.
+- A **warm site** runs a small copy of the shop and receives every change. You make it bigger, then use it.
+- A **hot site** runs at full size all the time. You send readers there, and that’s all.
+
+Cloud providers use similar names. AWS adds the <Term is="The data is copied all the time, but the servers that use it stay off until they’re needed.">pilot light</Term>, which sits between cold and warm.
+
+Keep all of it far from the original. A copy in the same building shares its bad luck.
+
+</Beat>
+
+<Beat show="mistake" title="A copy of your mistake">
+
+Mara is ready to pay for the hot site and be done with it. Priya tells her about the bank, where a clean-up script once ran against the wrong database. The live copy did its job. Within a second it had deleted the same rows.
+
+**Replication is not a backup.** A live copy guards against losing a place. It can’t tell an order from an accident. For that you need a copy from before the mistake, and you need to keep it long enough to notice. If a bug has been writing wrong prices for three days, two days of backups are no help.
+
+Many databases can do better than whole copies. They save the log of every change as well, so you can load an old backup and replay up to the minute before things went wrong. That’s <Term is="Restoring a database to its state at a chosen moment, by replaying its log on top of a backup.">point-in-time recovery</Term>.
+
+<Book id="ddia" ch={5}>
+
+Kleppmann shows the other gap in a live copy. If it runs a little behind and the main database dies, the last few writes were confirmed to users and never reached the copy. Switching over loses them. Waiting for the copy on every write closes that gap and makes each write slower.
+
+</Book>
+
+</Beat>
+
+<Beat show="untested" title="When did you last restore one?">
+
+Theo drives the spring file to a dry computer and loads it. It works. Then he tries one from last week, saved to the old office machine. It stops halfway with an error. A database upgrade in June changed the format, and the job had been writing useless files ever since, on time, every night.
+
+Nothing had raised an alarm, because the only thing being checked was that the job ran.
+
+<CodeTabs label="Prove it" tabs={[{ name: 'Restore drill', lang: 'bash', code: SH }, { name: 'Point-in-time', lang: 'ini', code: CONF }]} />
+
+<Real name="GitLab" href="https://about.gitlab.com/blog/postmortem-of-database-outage-of-january-31/">
+
+In January 2017 an engineer at GitLab, trying to repair a lagging copy, wiped the main database’s directory by accident. The nightly dumps turned out not to exist: a version mismatch had been making them fail, and nobody knew. The team recovered from a snapshot that had been taken by hand about six hours earlier. GitLab.com was down for about 18 hours, and they published all of it.
+
+</Real>
+
+<Book id="sre" ch={26}>
+
+Google’s chapter on data integrity makes the point that backups are a chore and restores are the reason for doing it. It argues for several layers, each catching what the last one missed, and for testing recovery all the time, as a normal part of running the service.
+
+</Book>
+
+</Beat>
+
+<Beat show="plan" title="The plan on one page">
+
+The shop reopens after three days, with some orders typed in again from the courier’s emails. Then the four pages of “recovery strategy” become one.
+
+A warm copy in Rotterdam, a minute behind. Backups every two hours, kept in another building. Every third day, someone loads the newest backup on a spare machine and counts the orders. Twice a year the shop runs from Rotterdam for a day, on purpose.
+
+The plan says who decides, and where the plan itself is kept. It’s printed out. The last copy was on a server in Leeds.
+
+</Beat>

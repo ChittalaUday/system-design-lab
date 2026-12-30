@@ -1,0 +1,116 @@
+---
+summary: When two sites can’t reach each other, each must either risk being wrong or refuse to answer. Choose which, for each job.
+level: Intermediate
+minutes: 40
+objectives:
+  - Say exactly what the CAP theorem forbids, and when
+  - Explain why “pick two of three” misleads people
+  - Design what a shop does during a network cut, job by job
+related: [pacelc-theorem, replication, acid-and-base, consensus-quorums-and-clocks, clustering]
+sources:
+  - { title: 'Perspectives on the CAP Theorem, Gilbert and Lynch', url: 'https://groups.csail.mit.edu/tds/papers/Gilbert/Brewer2.pdf' }
+  - { title: 'CAP Twelve Years Later, Eric Brewer', url: 'https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/' }
+  - { title: 'A Critique of the CAP Theorem, Martin Kleppmann', url: 'https://arxiv.org/abs/1509.05393' }
+  - { title: 'GitHub: October 21 post-incident analysis', url: 'https://github.blog/news-insights/company-news/oct21-post-incident-analysis/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, SQL, PY } from './code'
+
+<Beat show="last" title="One copy, two shops, no phone">
+
+At five past two, the link between Leeds and Rotterdam goes down. Somebody has dug up a cable. Both sites are running. Both have readers. Both databases say there is one copy of *A Field Guide to Fog* left.
+
+A reader in Rotterdam presses Buy. Rotterdam can’t ask Leeds whether that copy has gone.
+
+“Sell it,” says Mara. “And if Leeds sells it too?” says Priya. Nobody has an answer, and the page is still loading.
+
+</Beat>
+
+<Beat show="words" title="Three words, used strictly">
+
+What happened is a **partition**: machines that work, and a network between them that has stopped carrying messages. The **CAP theorem** says what is impossible while that lasts. Its three words have narrow meanings.
+
+- **Consistency** means the copies behave like a single one. Once a sale is confirmed, every later question anywhere sees it. The precise name is <Term is="Each operation seems to happen at one instant between its request and its answer, and everyone sees that same order.">linearizable</Term>.
+- **Availability** means every machine that’s running gives a real answer to every request. An error doesn’t count.
+- **Partition tolerance** means the system keeps its promises even when messages between machines are lost.
+
+This C isn’t the C in [ACID](/learn/acid-and-base). That one is about rules in the data.
+
+</Beat>
+
+<Beat show="forced" title="Why it can’t be done">
+
+The argument fits in one picture. Leeds sells the copy. The message to Rotterdam is lost. Now a reader asks Rotterdam: any left?
+
+Rotterdam can answer “one”. It has answered, and it’s wrong. Or it can say “I can’t tell you now”. It isn’t wrong, and it hasn’t answered. No cleverness helps, because the fact it needs is on the other side of a broken cable.
+
+<Callout title="What the theorem says">
+While the network is cut, a system can’t both answer at every machine and behave like a single copy. It has to give up one of them.
+</Callout>
+
+</Beat>
+
+<Beat show="two" title="Why “pick two of three” misleads">
+
+You’ll often hear CAP as a menu: consistency, availability, partition tolerance, choose two. It’s a bad summary, for three reasons.
+
+First, you don’t choose partitions. Cables break. So a **CA database** is one that hasn’t told you what it does when they do. A database on a single machine escapes the question only by having nobody to disagree with, and it’s gone when that machine is.
+
+Second, the choice is only forced **during** the cut. For the rest of the year you can have both.
+
+Third, it isn’t one choice for a whole product. A **CP** choice refuses, and an **AP** choice answers and may be wrong. The same shop, and often the same database, can do one for stock and the other for reviews. Eric Brewer, who first proposed CAP, [has said the same](https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/) about his own slogan.
+
+<Book id="ddia" ch={9}>
+
+Kleppmann suggests a better reading: *when partitioned*, be consistent or be available. He also points out how little the theorem covers. It talks about one kind of consistency and one kind of fault, and says nothing of slow networks or crashed machines. He finds it more useful to ask directly what each operation needs.
+
+</Book>
+
+</Beat>
+
+<Beat show="silence" title="Nobody tells you it’s a cut">
+
+Rotterdam doesn’t get a message saying “the link is down”. It gets silence, and silence might be a slow link.
+
+So the choice comes down to a **timeout**. Before it, you wait. After it, you act as if the link is cut, and either refuse or carry on alone. A short timeout turns every slow minute into a cut. A long one leaves readers staring at a blank page.
+
+<Real name="GitHub" href="https://github.blog/news-insights/company-news/oct21-post-incident-analysis/">
+
+In October 2018, maintenance work cut GitHub’s main East Coast data centre off for 43 seconds. Its failover system promoted databases on the West Coast. Both sides now had writes that the other had never seen. GitHub chose to protect the data over restoring the site quickly, and parts of the service were degraded for 24 hours and 11 minutes.
+
+</Real>
+
+</Beat>
+
+<Beat show="share" title="Agree before the cut">
+
+There’s a third design for things you can count. While the link works, share the copies out: 24 for Leeds, 16 for Rotterdam. Each site sells its own without asking anyone.
+
+Has this beaten the theorem? No. During a cut nobody can say exactly how many copies are left in total. What changed is that a *sale* no longer needs that number. A site only refuses when its own share is gone.
+
+Cash machines do something similar. Cut off from the bank, many still pay out, up to a small limit. The bank accepts a small, known risk instead of closing.
+
+<CodeTabs label="Three ways through a cut" tabs={[{ name: 'Refuse (TypeScript)', lang: 'ts', code: TS }, { name: 'Share out (SQL)', lang: 'sql', code: SQL }, { name: 'Join later (Python)', lang: 'python', code: PY }]} />
+
+</Beat>
+
+<Beat show="after" title="When the cable is back">
+
+If both sites carried on, their histories now have to be joined. Some data joins easily: two lists of orders become one longer list. Some doesn’t: two readers, one book. That’s a decision about people, and somebody has to make it in advance.
+
+<Book id="dbint" ch={11}>
+
+Petrov offers a gentler pair of measures than CAP’s yes or no. **Yield** is the share of requests you answered at all. **Harvest** is how complete each answer was. During a cut you can choose to answer everyone with a bit less, and say how much less.
+
+</Book>
+
+Inkwell writes three lines on the wall. Sales come from each site’s own copies. Pages show the site’s own count, and may be old. Gift cards are only taken where Leeds can be reached.
+
+The cable is mended at four. In Rotterdam, one reader is still cross.
+
+</Beat>

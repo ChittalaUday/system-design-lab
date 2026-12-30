@@ -1,0 +1,107 @@
+---
+summary: Prove who you’re talking to, keep others from listening, and never be surprised by a date.
+level: Advanced
+minutes: 40
+objectives:
+  - Follow a TLS 1.3 handshake and say what each part proves
+  - Repair a broken certificate chain without switching checks off
+  - Make services prove who they are to each other
+related: [oauth-2-0-and-oidc, single-sign-on, tcp-and-udp, chaos-tests-and-safe-deploys]
+sources:
+  - { title: 'RFC 9846: The Transport Layer Security (TLS) Protocol Version 1.3', url: 'https://www.rfc-editor.org/rfc/rfc9846' }
+  - { title: 'RFC 8996: Deprecating TLS 1.0 and TLS 1.1', url: 'https://www.rfc-editor.org/rfc/rfc8996' }
+  - { title: 'CA/Browser Forum: Baseline Requirements for TLS certificates', url: 'https://cabforum.org/working-groups/server/baseline-requirements/requirements/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, GO, NGINX } from './code'
+
+<Beat show="sunday" title="One o’clock on Sunday">
+
+On Saturday night the shop sells a book a minute. At one on Sunday morning it sells nothing, and goes on selling nothing.
+
+Theo’s alarms are quiet. Every server is up and every database is well. Mara finds out at breakfast, from her sister, who sends a photo of her phone. In place of the shop there’s a page that says somebody might be stealing her information.
+
+A file on the server had a date in it. The date was today. The reminder had gone to the inbox of a colleague who left in the spring.
+
+</Beat>
+
+<Beat show="handshake" title="Two strangers agree on a secret">
+
+When a phone opens the shop, its messages pass through equipment that neither side owns. **TLS**, Transport Layer Security, does three jobs there. Nobody in between can read the messages, nobody can change them unnoticed, and the phone knows who is at the other end. Web addresses that use it begin with `https`.
+
+It starts with a **handshake**. Each side sends half of a key exchange. From the two halves both can work out the same secret, and someone who saw both halves still can’t.
+
+Then the shop sends its **certificate**, and signs the conversation with its **private key** to prove the certificate is really its own. In TLS 1.3 this takes one round trip, and the certificate already travels encrypted. TLS 1.2 needed two.
+
+<Book id="hpbn" ch="Transport Layer Security (TLS)">
+
+Grigorik’s chapter looks at the same handshake with a stopwatch. The encryption is cheap; the waiting is what readers feel, because each round trip crosses the whole distance. So the gains come from fewer trips and from meeting the reader closer to home. He wrote before TLS 1.3, which removed one of those trips.
+
+</Book>
+
+</Beat>
+
+<Beat show="chain" title="Why the phone believes it">
+
+A certificate says “this key belongs to this name, until this date”. Anybody can write one. What counts is who signed it.
+
+Phones and browsers come with a list of <Term is="Certificate authorities whose own certificates are built into the device or browser.">roots</Term> they trust. A root signs an **intermediate**, and the intermediate signs the shop’s certificate. That’s the **chain**. The shop has to send the intermediate along with its own.
+
+If it forgets, many browsers fill the gap from memory. A server or a script usually won’t. So the shop works on every phone, and fails in the warehouse.
+
+</Beat>
+
+<Beat show="history" title="Why people still say SSL">
+
+The first versions, by Netscape in the 1990s, were called **SSL**. They made it safe enough to type a card number into a web page, and online shops grew on top of that. The protocol was later renamed TLS. The old word stayed on, so people still buy an “SSL certificate” and use it with TLS. The certificate doesn’t care which version you speak.
+
+You should care, though. Every version of SSL is broken and retired. So are TLS 1.0 and 1.1. Offer 1.2 and 1.3, and nothing older.
+
+</Beat>
+
+<Beat show="middle" title="The repair that made it worse">
+
+At eight on Sunday, with labels to print, Theo makes the warehouse app stop checking certificates. The labels print.
+
+Priya sees it on Monday. “It’s encrypted,” says Theo. She asks him to whom.
+
+Without the checks, the app accepts **any** certificate. Someone on the same Wi-Fi could answer in the shop’s place, with one they made that morning, and pass the messages along.
+
+<Callout title="Errors are the feature">
+A certificate error means the caller couldn’t tell who it was talking to. Fix the certificate, never the check.
+</Callout>
+
+The lasting repair is to take people out of it. A robot renews early and reloads the server, and an alarm checks from outside what the server really shows.
+
+<CodeTabs label="Renew, check, and ask for proof" tabs={[{ name: 'Public server', lang: 'nginx', code: NGINX }, { name: 'Check from outside', lang: 'go', code: GO }, { name: 'Mutual TLS', lang: 'ts', code: TS }]} />
+
+<Real name="Let’s Encrypt" href="https://letsencrypt.org/2025/12/02/from-90-to-45">
+
+Let’s Encrypt, a free certificate authority, is cutting its certificates from 90 days to 45 by 2028. It says shorter lives limit the harm of a compromise. The industry’s rules are moving the same way: 200 days at most today, falling to 47 in 2029. Nobody will be renewing those by hand.
+
+</Real>
+
+</Beat>
+
+<Beat show="mutual" title="And who are you?">
+
+One thing still bothers Priya. Inside the company, the Orders service answers anyone who can reach it. TLS would prove to a caller that this is Orders. It wouldn’t tell Orders who’s calling.
+
+With **mutual TLS**, or mTLS, both sides show a certificate and prove they hold its key. Inkwell runs a small authority of its own for this. An infected laptop in the office can still find Orders. It can’t get an answer.
+
+The price is a certificate for every service, so the robot matters even more. A service mesh can do this work for you. And mTLS only says who is calling. What they may do is still your decision.
+
+<Book id="kurose" ch={8}>
+
+Kurose and Ross build a protocol like this one step at a time, and break it at each step. That shows why every message is there: encryption alone doesn’t say who you’re talking to, and a proof can be recorded and replayed unless each conversation adds something fresh.
+
+</Book>
+
+The new certificate has 45 days on it. The robot will replace it in 30. Mara’s sister gets a copy of *Nine Small Rivers* and a thank-you card.
+
+</Beat>

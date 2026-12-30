@@ -1,0 +1,13 @@
+---
+// One part of the story and the picture that goes with it. Wide screens show the picture on the stage; phones show it here.
+import SceneView from '@/scene/SceneView'
+import { sceneOf } from '@/lib/scenes'
+const { show, title } = Astro.props as { show: string; title: string }
+const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+const scene = sceneOf(Astro.params.slug!, show)
+---
+<section data-beat={show} data-title={title} id={id} class="beat">
+  <h2>{title}</h2>
+  <figure class="-mx-3 rounded-xl border lg:hidden"><div class="p-1.5"><SceneView scene={scene} fit /></div>{scene.caption && <figcaption class="px-4 pb-3 text-[0.9375rem] leading-snug text-muted-foreground">{scene.caption}</figcaption>}</figure>
+  <slot />
+</section>

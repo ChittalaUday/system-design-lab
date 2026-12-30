@@ -1,0 +1,14 @@
+---
+import { BOOKS, type BookId } from '@/lib/books'
+const { id, ch } = Astro.props as { id: BookId; ch: string | number }
+const b = BOOKS[id], name = b && (b.chapters as Record<string, string>)[String(ch)]
+if (!name) throw new Error(`Book "${id}" has no checked chapter "${ch}"`)
+const numbered = /^\d+$/.test(String(ch))
+---
+<aside class="flex gap-5 py-2" aria-label="From the bookshelf">
+  <svg viewBox="0 0 46 64" class="mt-1 w-11 shrink-0 self-start" fill="var(--card)" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M4 7a4 4 0 0 1 4-4h34v52H8a4 4 0 0 0-4 4z" /><path d="M4 59a3 3 0 0 0 3 3h35v-7" /><path d="M11 3v52" stroke={b.ink} stroke-width="5" stroke-opacity=".85" /><path d="M20 15h15M20 21h10" stroke="var(--edge)" /></svg>
+  <div class="min-w-0">
+    <p class="text-[0.9375rem] leading-snug"><a href={b.url} class="font-semibold text-foreground hover:text-link">{b.title}</a> <span class="text-muted-foreground">by {b.by}, {numbered ? `chapter ${ch}, ` : ''}“{name}”</span></p>
+    <div class="mt-2 text-base [&>*+*]:mt-3"><slot /></div>
+  </div>
+</aside>

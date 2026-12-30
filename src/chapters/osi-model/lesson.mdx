@@ -1,0 +1,113 @@
+---
+summary: Split a network into seven jobs, so that “the site is down” becomes a question you can answer in a minute.
+level: Starter
+minutes: 25
+objectives:
+  - Say what each of the seven layers does
+  - Tell what a probe rules out, and what it doesn’t
+  - Find a fault in the fewest steps
+related: [ip, tcp-and-udp, dns, ssl-tls-mtls]
+sources:
+  - { title: 'RFC 1122: Requirements for Internet Hosts, Communication Layers', url: 'https://www.rfc-editor.org/rfc/rfc1122' }
+  - { title: 'Meta: More details about the October 4 outage', url: 'https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/' }
+  - { title: 'Linux manual: traceroute', url: 'https://man7.org/linux/man-pages/man8/traceroute.8.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { SH, PY } from './code'
+
+<Beat show="down" title="The site is down">
+
+It’s ten past nine on a Friday, and Mara has three emails that all say the same thing. The site is down.
+
+Theo checks the cable. It’s in. He restarts the office router, and then restarts it again in case it wasn’t listening. He sends the shop a ping and a reply comes back in 12 milliseconds, so the shop is there. The page still doesn’t load.
+
+“So is it up or down?” asks Mara.
+
+“Some of it’s up,” says Theo, which turns out to be exactly right.
+
+</Beat>
+
+<Beat show="layers" title="Seven jobs in a stack">
+
+Getting a page across the world is several jobs, so networks are built in **layers**. Each layer does one job and leans on the one below. The usual way to count them is the **OSI model**, which names seven.
+
+- **7 Application:** what you’re asking for. Web pages and names live here.
+- **6 Presentation:** how it’s written down, packed and encrypted.
+- **5 Session:** keeping one conversation going, such as staying logged in.
+- **4 Transport:** reaching the right program, through its <Term is="A number that says which program on a machine a message is for. Secure web pages use 443.">port</Term>.
+- **3 Network:** finding a way from one network to another, with IP addresses.
+- **2 Data link:** reaching the next machine on the same local network.
+- **1 Physical:** the wire, the light or the radio that carries the bits.
+
+If a layer breaks, everything above it stops, and everything below it carries on. That’s why the ping worked. A ping only climbs to layer 3.
+
+</Beat>
+
+<Beat show="wrap" title="Envelopes inside envelopes">
+
+On the way out, a page goes down the stack. Each layer adds a label of its own to the front and passes the whole thing on, without looking inside. This is called <Term is="Putting one layer’s message inside another’s, like a letter in an envelope in a postbag.">encapsulation</Term>.
+
+It’s why layers are worth having. Your laptop can move from cable to Wi-Fi, and only layers 1 and 2 change. The web page doesn’t know. Neither does the shop.
+
+It also gives people a shared shorthand. A <Term is="A machine that spreads visitors over several servers.">load balancer</Term> “at layer 4” sees ports and addresses. One “at layer 7” can read which page you asked for, and has to do more work to see it.
+
+</Beat>
+
+<Beat show="proof" title="What a probe proves">
+
+Every check you can run touches some layers and leaves others alone. So one answer can clear several layers at once.
+
+<Callout title="How to read an answer">
+If a probe works, every layer it used is fine. If it fails, the fault is somewhere among them, or the other end chose not to answer.
+</Callout>
+
+That last part catches people out. Many firewalls drop pings on purpose. A reply is proof that layers 1 to 3 work. **Silence isn’t proof that they don’t.**
+
+</Beat>
+
+<Beat show="half" title="Ask in the middle">
+
+You could start at the cable and climb, one layer at a time. You’d get there, and you’d check six healthy things on a bad day.
+
+It’s quicker to ask a question that splits the tower. Knock on port 443. If something answers, layers 1 to 4 work, and you look up. If nothing does, you look down. Theo knocks, and nobody answers. He traces the route, and packets get all the way to the shop’s door.
+
+So the network is fine, and the door is shut.
+
+<CodeTabs label="The same questions, typed" tabs={[{ name: 'Shell', lang: 'bash', code: SH }, { name: 'Python', lang: 'python', code: PY }]} />
+
+</Beat>
+
+<Beat show="four" title="Seven on paper, four in the wild">
+
+The internet wasn’t built from the OSI model. Its own standards describe four layers: link, internet, transport and application. Sessions and encryption are handled by applications and libraries, and where to file them is a matter of taste. TLS, which encrypts web pages, is often called layer 6 and doesn’t quite fit there.
+
+People use the seven numbers anyway, because “it’s a layer 3 problem” is quicker than a paragraph. Use the model as a map for finding things. It isn’t a description of the machinery.
+
+<Book id="kurose" ch={1}>
+
+Kurose and Ross introduce layers with something familiar, an airline journey, where each step on the way out has a matching step on the way in. Their point is that a layer promises a service, and can change how it delivers it without upsetting anyone above. They also explain why the internet manages without separate session and presentation layers: an application that needs them builds them.
+
+</Book>
+
+<Real name="Facebook, October 2021" href="https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/">
+
+A maintenance command took down the network that joins Facebook’s data centres. Its name servers noticed they couldn’t reach the data centres and stopped announcing their own addresses to the internet. They were running perfectly, at layer 7. With no route to them, at layer 3, nobody could ask them anything.
+
+</Real>
+
+</Beat>
+
+<Beat show="now" title="The door that Theo shut">
+
+On Thursday, Theo had tidied the shop’s firewall and closed every port he didn’t recognise. One of them was 443.
+
+He opens it again, and the site is back at 9.24. Then he writes two lines on a card and pins it up by the kettle: knock on the port first, and don’t trust a silent ping.
+
+Mara reads it. “What’s a port?” she says. It’s a fair question for a Friday, and the next chapter has the answer.
+
+</Beat>

@@ -1,0 +1,105 @@
+---
+summary: Sign in once for every tool, and make sure that leaving, signing out and a broken login service all behave.
+level: Advanced
+minutes: 35
+objectives:
+  - Explain how the second tool lets you in without a password
+  - Find the sessions that outlive a closed account
+  - Set session lengths that annoy nobody and still protect you
+related: [oauth-2-0-and-oidc, ssl-tls-mtls, availability, idempotency]
+sources:
+  - { title: 'OASIS: SAML 2.0 Technical Overview', url: 'https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-tech-overview-2.0.html' }
+  - { title: 'OpenID Connect Back-Channel Logout 1.0', url: 'https://openid.net/specs/openid-connect-backchannel-1_0.html' }
+  - { title: 'RFC 7644: System for Cross-domain Identity Management', url: 'https://www.rfc-editor.org/rfc/rfc7644' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, SAML, SCIM } from './code'
+
+<Beat show="five" title="The temp who could still give refunds">
+
+Inkwell’s staff have five passwords each. There’s one for email, one for stock, one for support, one for shipping and one for refunds. Most people use the same word with a different number on the end.
+
+In October, Priya looks through last month’s refunds. Two of them were approved by a temp who left in August. Nothing sinister: a friend’s parcel had gone missing, and the button still worked.
+
+Theo had closed the temp’s accounts. He’d worked from the list on the wiki, and Refunds was built after the list.
+
+</Beat>
+
+<Beat show="oneplace" title="Ask one place">
+
+Five tools keep five opinions about who works here. **Single sign-on** replaces them with one. Staff sign in at one service, and every tool believes what it says.
+
+That service is the **identity provider**, or IdP. Each tool that relies on it is a **service provider**. The two have to be introduced first, so that a tool knows whose signature to trust. Okta, Microsoft Entra ID, Google Workspace and Keycloak are common identity providers.
+
+Now there’s one account to close, one password to choose and one place to ask for a second proof, such as a security key.
+
+</Beat>
+
+<Beat show="second" title="Why the second tool doesn’t ask">
+
+The first tool of the day sends your browser to the login service. You type your password. Two things come back: a note for the tool, signed and short-lived, and a **cookie** for the login service itself.
+
+An hour later you open Refunds. It has never seen you, so it sends your browser to the login service too. This time the browser brings the cookie. The login service recognises it and signs a note for Refunds straight away.
+
+You see a flicker. That flicker is the whole trick.
+
+</Beat>
+
+<Beat show="words" title="Three standards, two questions">
+
+**SAML** is the older standard for that signed note. It’s written in XML, and many office tools still use it. **OpenID Connect** does the same job with JSON, and it’s the usual choice for new web and phone apps. **OAuth 2.0** alone answers another question: what an app may do on someone’s behalf.
+
+Some tools speak one and some the other. An **identity broker** sits between and translates, so that staff still see one sign-in.
+
+<CodeTabs label="What gets sent" tabs={[{ name: 'Hear a logout', lang: 'ts', code: TS }, { name: 'SAML note', lang: 'xml', code: SAML }, { name: 'Close an account', lang: 'http', code: SCIM }]} />
+
+<Book id="oauth" ch={13}>
+
+Richer and Sanso take care to separate the two questions. An app that holds an access token can call an API, and that alone doesn’t prove who is at the keyboard. They then show what has to be added to get a real sign-in, which is what OpenID Connect standardises.
+
+</Book>
+
+</Beat>
+
+<Beat show="memory" title="The tool remembers">
+
+Another temp leaves, at two on a Friday. Theo closes one account and goes for coffee. At three, a refund goes through.
+
+After the first check, Refunds made its own session, good for eight hours. It has no reason to ask again. So there are two clocks, and people often know about only one.
+
+<Callout title="Two clocks">
+The login session decides how often people type a password. Each tool’s session decides how long it believes old news.
+</Callout>
+
+Signing out has the same gap. Sign out of Stock on the shared computer, and the login service still knows the browser. The next person clicks “Sign in” and becomes you.
+
+<Real name="Microsoft Entra ID" href="https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-continuous-access-evaluation">
+
+Microsoft’s access tokens normally last about an hour, so a closed account could linger that long. Its continuous access evaluation lets services such as Exchange and SharePoint hear about events like a disabled user directly. Microsoft aims for near real time and says it can take up to 15 minutes for the news to spread.
+
+</Real>
+
+</Beat>
+
+<Beat show="notice" title="Tell them, and check anyway">
+
+The fix has two halves. When a sign-in ends, the login service tells every tool, server to server. This is **back-channel logout**. Not every tool can listen, and messages get lost, so the tools’ own sessions are short as well.
+
+Short sessions have a price. Now everything leans on the login service all day. If it stops, so does work, so it needs two copies and a sealed emergency account for the day both fail. It’s also the best target in the company. Whoever gets into it gets into everything.
+
+<Book id="micro" ch={11}>
+
+Newman is in favour of signing people in centrally, and wary of deciding everything centrally. A shared login can say that someone works in support. Whether support may refund £400 is a rule about refunds, and he’d keep it in the service that knows about them.
+
+</Book>
+
+That afternoon the shop tries it. Priya closes a test account and starts a stopwatch. Refunds shuts in two seconds. Support, which is older than everybody’s patience, takes ninety minutes.
+
+“Good,” says Mara. “Who’s next on the wiki?” Nobody. The list is gone.
+
+</Beat>

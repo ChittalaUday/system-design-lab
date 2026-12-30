@@ -1,0 +1,105 @@
+---
+summary: Keep copies of popular answers close by, and know what happens when a copy is missing or wrong.
+level: Starter
+minutes: 35
+objectives:
+  - Work out what a cache saves your database
+  - Cause a cache stampede, then stop it
+  - Keep copies from going out of date
+related: [cdn, consistent-hashing, load-balancing, latency-numbers-and-estimation]
+sources:
+  - { title: 'Scaling Memcache at Facebook, Nishtala et al.', url: 'https://www.usenix.org/conference/nsdi13/technical-sessions/presentation/nishtala' }
+  - { title: 'Redis documentation: Key eviction', url: 'https://redis.io/docs/latest/develop/reference/eviction/' }
+  - { title: 'Go: the singleflight package', url: 'https://pkg.go.dev/golang.org/x/sync/singleflight' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY, GO } from './code'
+
+<Beat show="bestseller" title="The same question, 900 times a second">
+
+*The Salt Orchard* wins a prize on a Tuesday evening. By nine o’clock, Inkwell has 900 visitors a second and nearly all of them open the same page.
+
+Theo watches the catalogue database climb to 90% busy. It’s doing honest work: finding the book, joining the author, adding up the reviews. Then it throws the answer away and does it all again for the next reader.
+
+“It’s one book,” says Mara. “Can’t we just remember the answer?”
+
+</Beat>
+
+<Beat show="shelf" title="Keep a copy nearby">
+
+A **cache** is a small, fast store that holds copies of answers. The shop looks there first. If the copy is there, that’s a <Term is="The answer was in the cache.">hit</Term>, and the database never hears about it. If not, that’s a <Term is="The answer wasn’t in the cache, so someone has to fetch it.">miss</Term>: the shop asks the database, then puts a copy on the shelf for the next reader.
+
+This pattern is called **cache-aside**, and it’s the most common one. Two others are worth knowing. **Write-through** saves to the cache and the database together. **Write-back** saves to the cache now and the database later, which is quick and can lose data.
+
+A cache can live in many places: in the browser, at the edge of the network, in the server’s memory or in a shared store such as Redis.
+
+</Beat>
+
+<Beat show="maths" title="Count the misses">
+
+It’s tempting to be pleased with a 90% hit rate. Look at it from the database’s side, though. It only sees the misses.
+
+<Callout title="What the database sees">
+Database reads = visits × (1 − hit rate).
+</Callout>
+
+At 90%, 1,000 visits cause 100 reads. At 99% they cause 10. Those last nine points cut the work by ten times. It also works the other way: a cache that slips from 99% to 95% has just multiplied your database’s load by five.
+
+A cache can’t hold everything. When it’s full it drops something, usually whatever was <Term is="Least recently used, or LRU: the item that has gone longest without being read.">used longest ago</Term>.
+
+</Beat>
+
+<Beat show="stampede" title="The night the copy expired">
+
+Each copy has an expiry time, so it can’t stay wrong forever. Theo picks sixty seconds. It works beautifully for sixty seconds.
+
+Then the bestseller’s copy expires. The next reader misses and asks the database, which needs a fifth of a second to answer. In that fifth of a second, hundreds more readers miss too. Every one of them asks the same question. The database, which had almost nothing to do, now has hundreds of identical jobs in its queue.
+
+This is a **cache stampede**. The better your cache works, the less ready your database is for the moment it doesn’t.
+
+</Beat>
+
+<Beat show="single" title="Let one reader ask">
+
+Nobody needs four hundred copies of the same answer. The first reader who misses goes to the database. Everyone else who wants that book waits for the same reply.
+
+<CodeTabs label="Share one lookup" tabs={[{ name: 'TypeScript', lang: 'ts', code: TS }, { name: 'Python', lang: 'python', code: PY }, { name: 'Go', lang: 'go', code: GO }]} />
+
+These share a lookup within one server. With ten servers the database sees at most ten questions, which is usually fine.
+
+The other half of the fix is to vary the expiry times a little. Copies made together then don’t all expire together.
+
+<Real name="Facebook" href="https://www.usenix.org/conference/nsdi13/technical-sessions/presentation/nishtala">
+
+Facebook’s cache servers hand out a **lease** on a miss: a token that says “you fetch it”. Others who miss are told to try again shortly. In their paper, the team reports that for a set of keys prone to this problem, leases cut peak database queries from 17,000 a second to 1,300.
+
+</Real>
+
+</Beat>
+
+<Beat show="stale" title="When the copy is wrong">
+
+On Friday Mara drops the price to £9.99. Some readers still see £14.99, and one of them writes in.
+
+The database has the truth. The cache has a copy, and nobody told it. You can wait for the copy to expire, or you can **delete it when the price changes**. Delete it, don’t update it: two updates that cross on the way could leave the older price behind.
+
+Keep the expiry time as well. Sometimes the delete will fail, and the expiry decides how long the mistake can last.
+
+<Book id="ddia" ch={5}>
+
+Kleppmann’s chapter isn’t about caches, but it describes this exact problem: a copy that lags behind the original. He separates what a reader can tolerate, such as a slightly old review count, from what they can’t, such as not seeing their own change. Ask that question for each thing you cache.
+
+</Book>
+
+<Book id="release" ch="Stability Antipatterns">
+
+Nygard calls the crowd a **dogpile**: many callers doing the same expensive work at the same moment, after a restart or an expiry. His advice is to spread out anything that happens on a timer.
+
+</Book>
+
+</Beat>

@@ -1,0 +1,120 @@
+---
+summary: Decide what a system is made of, by finding out which part gives up first and what it costs to fix.
+level: Starter
+minutes: 30
+objectives:
+  - Say which part of a server is full, and why
+  - Estimate how much work a crowd will cause
+  - Choose the smallest change that helps, and name its price
+related: [ip, load-balancing, scalability, latency-numbers-and-estimation]
+sources:
+  - { title: 'Brendan Gregg: The USE Method', url: 'https://www.brendangregg.com/usemethod.html' }
+  - { title: 'PostgreSQL documentation: Connections and Authentication', url: 'https://www.postgresql.org/docs/current/runtime-config-connection.html' }
+  - { title: 'Nick Craver: Stack Overflow, The Architecture, 2016 Edition', url: 'https://nickcraver.com/blog/2016/02/17/stack-overflow-the-architecture-2016-edition/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY, GO } from './code'
+
+<Beat show="newsletter" title="The evening the shop stopped">
+
+Inkwell is a small online bookshop. Mara started it, and she knows her books and her customers. Theo writes the code. The whole shop runs on one computer under Theo’s desk, next to his spare shoes.
+
+On Tuesday at seven, Mara sends the newsletter: *The Salt Orchard*, a third off, tonight only. By five past, nobody can open the shop. Pages load for a while and then give up.
+
+Theo guesses that the computer is too slow, and orders a faster one. It arrives, he plugs it in, and at the next sale the shop stops at exactly the same point.
+
+“So what gave up?” asks Mara.
+
+</Beat>
+
+<Beat show="box" title="One computer, four limits">
+
+A <Term is="A computer that answers requests from other computers. It’s also the name for the program that does the answering.">server</Term> looks like one thing. Inside, several parts do different jobs, and each has its own limit.
+
+- The **processor** does the thinking. Each of its cores works on one thing at a time.
+- **Memory** holds whatever is going on right now. It’s fast, and it empties when the power goes.
+- The **disk** keeps things for good. It can only read so much each second.
+- **Database connections** are the shop’s phone lines to its <Term is="The program that stores orders, books and customers, and finds them again.">database</Term>. There’s a fixed number, and one conversation at a time uses each.
+
+A reader opening a page uses a little of each part. A reader playing an audio sample uses a lot of disk. So “how many people can it take?” has no answer until you know what they’re doing.
+
+</Beat>
+
+<Beat show="first" title="What gave up first">
+
+Theo looks again, at every part this time. The processor was at 30%. The disk was nearly idle. All fifty database connections were in use.
+
+Each buyer took a connection, and kept it while the card company thought about their payment. That takes a second and a half. The connection did nothing in that time, but nobody else could have it. Readers who only wanted to look at a book waited in the same line.
+
+The part that fills first is the <Term is="The part that limits the whole system. Making any other part faster changes nothing.">bottleneck</Term>. The new processor made a part faster that was already waiting for something else.
+
+<Book id="sysperf" ch={2}>
+
+Gregg describes a simple habit called the USE method. For every part of the machine, ask how busy it is, whether work is queuing for it, and whether it reports errors. It works because it makes you look at all the parts, including the ones you weren’t suspicious of.
+
+</Book>
+
+</Beat>
+
+<Beat show="sum" title="You could have known on Monday">
+
+This failure was predictable, with one line of arithmetic.
+
+<Callout title="How much will be in use?">
+In use at once = arrivals each second × seconds each one takes.
+</Callout>
+
+In the sale, 100 readers arrived each second and 40 of them bought something. Each purchase held a connection for 1.5 seconds. That’s 60 connections, and the shop had 50.
+
+The same sum works for processor cores, open pages, tables in a café and vans on the road. It won’t be exact. It doesn’t have to be: you’re trying to find out whether something fits easily, barely or not at all.
+
+</Beat>
+
+<Beat show="headroom" title="Full is too full">
+
+You can’t plan to use 100% of anything. Readers don’t arrive evenly; they come in clumps. When a part is nearly full, each clump leaves a line behind it, and there’s no spare time to clear it.
+
+The curve shows this for the simplest kind of queue. Real systems bend at different points, but they all bend. That’s why people leave **headroom**, and why a shop can feel fine at 70% and dreadful at 95%.
+
+</Beat>
+
+<Beat show="loop" title="So what is system design?">
+
+**System design** is deciding which parts a system has, how they talk to each other, and what happens when one of them is full, slow or broken. You begin with two kinds of question. What must it do: sell books, take payments? And how well must it do it: for how many people, how fast, how often may it fail?
+
+It matters because these choices are hard to undo later. Changing a button takes an hour. Changing where the orders live takes months, with the shop open.
+
+There’s seldom one right answer. Every choice buys something and costs something, and the skill is in saying which. Each chapter here goes round the same six steps, so that you find those costs yourself: **understand, explore, simulate, break, fix, prove**.
+
+<Book id="ddia" ch={1}>
+
+Kleppmann opens his book by asking what we want from a system at all. He settles on three things: it keeps working when something goes wrong, it copes as load grows, and people can still change it years later. He also insists that “load” means nothing until you describe it in numbers that suit your system.
+
+</Book>
+
+</Beat>
+
+<Beat show="now" title="The smallest change that works">
+
+Theo changes the code, not the computer. The shop saves the order, **gives the connection back**, and then asks the card company. When the answer comes, it borrows a connection again for a few milliseconds.
+
+<CodeTabs label="Don’t hold what you aren’t using" tabs={[{ name: 'TypeScript', lang: 'ts', code: TS }, { name: 'Python', lang: 'python', code: PY }, { name: 'Go', lang: 'go', code: GO }]} />
+
+This has a price too. If the shop crashes between the two steps, an order is left “waiting”, and someone has to check it. Theo writes that down.
+
+He also moves the covers and audio samples to a separate file store. The next newsletter goes out, and the shop stays open.
+
+<Real name="Stack Overflow" href="https://nickcraver.com/blog/2016/02/17/stack-overflow-the-architecture-2016-edition/">
+
+In 2016 Nick Craver described the machines behind Stack Overflow. One day’s traffic was 209 million requests, handled by eleven web servers. He added that they needed only one, and had proved it by accident a few times. Few machines, well understood, can go a long way.
+
+</Real>
+
+“And if this computer breaks?” asks Mara. Theo looks at it for a while. That’s a later chapter.
+
+</Beat>

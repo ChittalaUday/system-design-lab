@@ -1,0 +1,110 @@
+---
+summary: See what a shared file can’t do, and which part of a database does it.
+level: Starter
+minutes: 35
+objectives:
+  - Lose a saved order, and explain where it went
+  - Name the part of a DBMS that stops each kind of failure
+  - Use the words table, row, column and schema properly
+related: [sql-databases, transactions, acid-and-base, storage]
+sources:
+  - { title: 'PHE statement on delayed reporting of COVID-19 cases', url: 'https://www.gov.uk/government/news/phe-statement-on-delayed-reporting-of-covid-19-cases' }
+  - { title: 'PostgreSQL: Constraints', url: 'https://www.postgresql.org/docs/current/ddl-constraints.html' }
+  - { title: 'PostgreSQL: Write-Ahead Logging', url: 'https://www.postgresql.org/docs/current/wal-intro.html' }
+  - { title: 'SQLite: Appropriate uses', url: 'https://www.sqlite.org/whentouse.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { SCHEMA, TX, PY } from './code'
+
+<Beat show="twice" title="Priya’s first morning">
+
+Priya starts at Inkwell on a Monday. She comes from a bank, she has brought her own mug, and she asks to see how an order is stored.
+
+It’s a spreadsheet file on a shared drive. At two minutes past nine Mara adds an order and saves. A minute later Theo, who opened the file at nine, adds his and saves. The computer tells both of them that all is well.
+
+Priya scrolls to the bottom. “Where’s Mara’s?” she asks.
+
+</Beat>
+
+<Beat show="words" title="A file, and something to look after it">
+
+The file did what files do. Theo’s program wrote back everything it had, and it had never heard of Mara’s order. A file can’t know that two people are using it.
+
+A **database** is data kept in an organised way, so that it can be found and changed. A **database management system**, or DBMS, is the program that looks after it. Nobody touches the data except by asking the DBMS. In everyday speech people call both “the database”.
+
+In the most common kind, data sits in **tables**. A table has named **columns**, and each **row** is one thing: one book, one order. The description of all this is the **schema**.
+
+<Real name="Public Health England" href="https://www.gov.uk/government/news/phe-statement-on-delayed-reporting-of-covid-19-cases">
+
+In 2020, 15,841 positive COVID-19 tests were left out of England’s daily figures for up to a week. The statement gives the cause: some files of results were bigger than the process that loaded them could take. It had been going on for a week when somebody noticed.
+
+</Real>
+
+</Beat>
+
+<Beat show="door" title="Say no at the door">
+
+Priya opens the file’s oldest rows. Someone has ordered “two” copies. Someone has ordered a book called *Fgo*. Two orders share a number, and each sum that touches them is wrong.
+
+A schema can carry rules, called **constraints**. Copies must be a whole number. Order numbers are unique. Each order must name a book that exists, which is a <Term is="A column whose value must match a row in another table.">foreign key</Term>. The rules live with the data, so they hold for every program and every tired person.
+
+<CodeTabs label="Rules, a safe change and a retry" tabs={[{ name: 'Schema', lang: 'sql', code: SCHEMA }, { name: 'One order', lang: 'sql', code: TX }, { name: 'Python', lang: 'python', code: PY }]} />
+
+</Beat>
+
+<Beat show="together" title="Two people, one shelf">
+
+The next idea is to write only the rows that changed. Now Mara’s and Theo’s orders both survive. Then both of them sell *Fog*. Both read 12 in stock, both write 11, and two books have left the building.
+
+A DBMS has **concurrency control**, which keeps people from undoing each other’s work. It can make the second person wait for a lock. It can also let both go ahead, and refuse a save if what it was based on has changed. The one who is refused reads again and retries.
+
+Locking the whole file would work too. Then one person sells books while everyone else watches.
+
+</Beat>
+
+<Beat show="log" title="Half an order">
+
+An order changes two rows: a new order, and less stock. If the power goes between the two, the books don’t balance, and nobody knows which half is true.
+
+So a DBMS writes the whole change to a **log** first and makes sure it has reached the disk. Only then does it say “saved”. The tables are updated afterwards. After a crash it reads the log and finishes what was started. A group of changes that happens entirely or not at all is a **transaction**.
+
+<Callout title="Log first">
+If it’s in the log, it happened. If it isn’t, it didn’t.
+</Callout>
+
+<Book id="ddia" ch={7}>
+
+Kleppmann presents transactions as a bargain for the programmer. Crashes, half-finished writes and people crossing paths all still happen, and the database agrees to deal with a whole class of them so that your code needn’t. He’s careful to add that the promises differ between databases, so check what yours means.
+
+</Book>
+
+</Beat>
+
+<Beat show="parts" title="What’s in the box">
+
+By Wednesday the orders are in PostgreSQL. The temp who counts parcels has an account that can’t read addresses. In the file, everyone could read everything.
+
+That’s a fifth part, **access control**. There’s one more you use without noticing. You say which rows you want, and the **planner** works out how to fetch them.
+
+<Book id="dbint" ch={1}>
+
+Petrov draws a database as a stack of parts. Requests arrive at the top, a query processor works out a plan, and an engine carries it out. At the bottom sits the storage engine, with its own managers for transactions, locks, pages in memory and recovery. Systems divide the work differently, but you’ll find most of these jobs in each.
+
+</Book>
+
+</Beat>
+
+<Beat show="kinds" title="Which kind, and what it asks of you">
+
+Tables aren’t the only shape. Other kinds of database keep documents, simple pairs, links or measurements, and later chapters visit them. Some run as a server that many machines share. Others, like SQLite, live inside one program and keep everything in one file.
+
+None of them is free. Data keeps growing, and so do the questions people ask of it. Somebody has to install updates, watch the disk, control who gets in, take backups and practise restoring them. When one machine is no longer enough, there’s a new set of problems, which is most of the next fourteen chapters.
+
+On Friday, Mara and Theo sell the same book in the same second. One of them is asked to try again. Mara wants to know if that’s an error. “No,” says Priya. “That’s it working.”
+
+</Beat>

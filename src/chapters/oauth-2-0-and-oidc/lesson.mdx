@@ -1,0 +1,105 @@
+---
+summary: Let other apps do one thing for a reader without ever seeing the reader’s password.
+level: Advanced
+minutes: 40
+objectives:
+  - Follow an authorization code sign-in, message by message
+  - Play the attacker, then close each hole
+  - Tell “may do this” from “is this person”
+related: [single-sign-on, ssl-tls-mtls, api-gateway, rest-graphql-grpc]
+sources:
+  - { title: 'RFC 9700: Best Current Practice for OAuth 2.0 Security', url: 'https://www.rfc-editor.org/rfc/rfc9700' }
+  - { title: 'RFC 7636: Proof Key for Code Exchange', url: 'https://www.rfc-editor.org/rfc/rfc7636' }
+  - { title: 'OpenID Connect Core 1.0', url: 'https://openid.net/specs/openid-connect-core-1_0.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, HTTP, PY } from './code'
+
+<Beat show="password" title="Enter your Inkwell password">
+
+A reading tracker is suddenly popular. It counts the books you’ve finished and draws a little hill of them. To add books to your Inkwell shelf, it asks for your Inkwell password.
+
+Four thousand readers have typed it in. Mara finds this out from a support email: “Is the tracker you?”
+
+It isn’t. With that password it can add a book. It can also read every order, change the delivery address and spend the gift cards. The only way to stop it is for the reader to change their password.
+
+“They only wanted the shelf,” says Mara.
+
+</Beat>
+
+<Beat show="roles" title="A pass, not a password">
+
+**OAuth 2.0** is the standard answer. The reader signs in at Inkwell, on Inkwell’s own page, and agrees that the tracker may use the shelf. Inkwell then gives the tracker an <Term is="A string that proves its holder was given certain permissions, for a limited time.">access token</Term>. The tracker shows it with each request.
+
+The standard names four roles. The reader is the **resource owner**. The tracker is the **client**. Inkwell’s login is the **authorization server**, and the shelf is the **resource server**.
+
+What the token allows is its **scope**, such as `shelf.write`. Ask for as little as you need. The reader can cancel one app without changing a password.
+
+</Beat>
+
+<Beat show="flow" title="The code, then the token">
+
+The safe route is the **authorization code flow**. The browser brings back a short-lived, one-time code. The tracker then trades the code for tokens directly with Inkwell. Browser addresses end up in histories, logs and other apps, so tokens stay out of them.
+
+Access tokens last minutes. A separate **refresh token** gets a new one when needed. For an app on a phone, each refresh token should work once, so a stolen copy gives itself away.
+
+<Callout title="Two older ways to avoid">
+The implicit grant put the token itself in the address. The password grant gave the app the password. The current security guidance, RFC 9700, says clients shouldn’t use the first and nobody may use the second.
+</Callout>
+
+</Beat>
+
+<Beat show="stolen" title="Somebody else has the code">
+
+The code still passes through the phone. A bad app there could claim the tracker’s links and receive it. A fixed password inside the tracker wouldn’t help, because anybody can unpack an app and read it.
+
+So the tracker makes a new secret for every sign-in. It sends only a hash of the secret at the start, and the secret itself at the end. This is **PKCE**, said “pixy”. A stolen code is useless without the secret that matches. RFC 9700 requires it for apps like this one and recommends it for the rest.
+
+<CodeTabs label="Code flow with PKCE" tabs={[{ name: 'The tracker', lang: 'ts', code: TS }, { name: 'On the wire', lang: 'http', code: HTTP }, { name: 'The login server', lang: 'python', code: PY }]} />
+
+There’s a quieter trick. An attacker starts a sign-in with their own account, then gets a reader to finish it. The reader’s notes now land on the attacker’s shelf. The tracker prevents this with **state**: a random value it sends out and expects back. PKCE stops it too, if the server enforces it.
+
+<Book id="oauth" ch={7}>
+
+Richer and Sanso spend a whole chapter on mistakes made in the client. The state value and the return address are both there. What links them is that the client treats whatever arrives at its return address as a genuine reply, when anybody can send a browser there.
+
+</Book>
+
+</Beat>
+
+<Beat show="address" title="Where the reply may go">
+
+PKCE has a blind spot. If the attacker builds the first request, the secret is the attacker’s own.
+
+All they need is for Inkwell to send the reply to them. Each app registers its return address. If Inkwell only compares the beginning, a clever address gets through. So it must be compared **exactly**, character by character.
+
+<Book id="oauth" ch={9}>
+
+This chapter moves to the server’s side. The authors go through ways of matching a return address loosely and show how each can leak a code. They come down firmly on exact matching.
+
+</Book>
+
+<Real name="GitHub" href="https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps">
+
+GitHub’s guide for connecting apps marks both `state` and the PKCE challenge as strongly recommended, and accepts only the hashed form. Its codes expire after ten minutes. If the state doesn’t match, it tells you to stop: a third party made the request.
+
+</Real>
+
+</Beat>
+
+<Beat show="who" title="Who is this, then?">
+
+The tracker would like to say good morning by name. It has a token, so surely it knows who the reader is. It doesn’t. An access token says what may be done with a shelf. Another app could have been given it, and passed it on.
+
+**OpenID Connect**, or OIDC, adds the missing part. The app asks for the `openid` scope and gets an **ID token** as well: a signed note that says who signed in, when, and which app it’s for. The app checks the signature, the issuer, the audience and the expiry.
+
+OAuth has a price. There are more parts, more settings and more ways to get one wrong, so use a library that has been looked at by many people, and check its settings against RFC 9700.
+
+The tracker switches over in a fortnight. Inkwell asks four thousand readers to change their passwords. The hill of books still works.
+
+</Beat>

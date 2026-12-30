@@ -1,0 +1,105 @@
+---
+summary: See why companies put a clever hub in the middle, and decide what should live there and what should go home.
+level: Intermediate
+minutes: 35
+objectives:
+  - Say what a bus saves when many systems must talk
+  - Explain why more machines or more people don’t fix a crowded bus
+  - Decide for each rule whether it belongs in the middle
+related: [message-brokers, publish-subscribe, monoliths-and-microservices, api-gateway]
+sources:
+  - { title: 'IBM: What is an enterprise service bus?', url: 'https://www.ibm.com/think/topics/esb' }
+  - { title: 'Microservices, James Lewis and Martin Fowler', url: 'https://martinfowler.com/articles/microservices.html' }
+  - { title: 'The Log, Jay Kreps, LinkedIn Engineering', url: 'https://www.linkedin.com/blog/engineering/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { BEFORE, AFTER, SHOP } from './code'
+
+<Beat show="queue" title="Gift wrap will have to wait">
+
+On 2 May, Mara asks for gift wrap to go up by fifty pence. On 23 May it still hasn’t.
+
+The rule isn’t in the shop. It’s in a program in the middle that every system sends its messages through, and Theo is the only person who dares touch it. Theo is in Portugal. There are thirteen other requests waiting for him.
+
+“It’s one number,” says Mara.
+
+“It’s one number in *there*,” says Priya.
+
+</Beat>
+
+<Beat show="tangle" title="How it began">
+
+It was a good idea at first. The shop, the partners’ system, the warehouse, accounts and the mailer were bought or built at different times. Each wrote addresses in its own way. Some sent files, others wanted web calls.
+
+When each of five systems talks to the other four, somebody has to write twenty <Term is="A small piece of code that lets one system talk to another by changing the format or the way of sending.">adapters</Term>. A sixth system adds ten more. The number grows with the square of the systems.
+
+</Beat>
+
+<Beat show="hub" title="One place that speaks every language">
+
+An **enterprise service bus**, or ESB, sits in the middle. Each system connects to it once. The bus **routes** each message to whoever needs it, and **translates** it from the sender’s format into the receiver’s. It can also call several systems in turn to finish one piece of work.
+
+The gains are real: one adapter for each system, one place to watch the traffic, and a way to join old programs that nobody can change. Products of this kind include MuleSoft, IBM App Connect and WSO2. Apache Camel is a library that does the same job inside your own program.
+
+The idea grew up with **service-oriented architecture**, where a company offers its abilities as services that others can reuse. A bus was the usual way to connect them.
+
+<Book id="eip" ch="Message Bus">
+
+For Hohpe and Woolf, a message bus is more than shared wiring. The systems must also agree on a common form for their data and a common set of commands. That agreement lets you add or remove a system without touching the rest. The pattern says nothing about keeping each team’s rules in there.
+
+</Book>
+
+</Beat>
+
+<Beat show="stuffed" title="Everything ended up in the middle">
+
+The bus sees every message, so it’s a handy place to put things. Gift wrap was first: ten lines, on a Friday. Then the trade discount. After two years there are nine rules, and six of them concern one team each.
+
+They live in one program, so they’re tested and released together. Each new rule makes every *other* change slower. A second person could help Theo write, but the two would still wait in line for the same release.
+
+A broker, such as the one from the [message brokers](/learn/message-brokers) chapter, carries messages too. It doesn’t change them or make decisions. The trouble comes from the deciding, not from the middle.
+
+<Real name="LinkedIn" href="https://www.linkedin.com/blog/engineering/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying">
+
+Jay Kreps describes the same tangle at LinkedIn: pipelines between every pair of systems, which would never have been workable. They also put one thing in the middle, a central log. But the work of producing clean, well-formed data stayed with **the team that creates it**, because they know it best. He notes that a central team that cleans up after everyone never keeps pace.
+
+</Real>
+
+</Beat>
+
+<Beat show="stopped" title="Two copies of the same mistake">
+
+In June a gift-wrap change goes wrong, and the bus stops. No orders reach the warehouse and no refunds reach accounts, for most of a day.
+
+The bus is a <Term is="A part that takes the whole system down when it fails.">single point of failure</Term>. Theo had thought of that. He runs two copies, and when a machine died in March nobody noticed. But both copies run the same rules. A broken rule breaks them both.
+
+<Callout title="What a second copy is for">
+Copies protect you from a broken machine. They don’t protect you from a broken program.
+</Callout>
+
+</Beat>
+
+<Beat show="home" title="Send the rules home">
+
+Priya takes the nine rules one at a time and asks a single question. How many teams need this?
+
+Six have one owner, so they move there. The shop now sets its own price for gift wrap and sends out an order that already includes it. Three are shared, and those stay. If currency moved out too, three teams would each keep a copy, and messages would fail on the days when the copies differ.
+
+<CodeTabs label="Before and after" tabs={[{ name: 'Before, Java', lang: 'java', code: BEFORE }, { name: 'The bus now, Java', lang: 'java', code: AFTER }, { name: 'The shop now, TypeScript', lang: 'ts', code: SHOP }]} />
+
+James Lewis and Martin Fowler have a phrase for this: **smart endpoints and dumb pipes**. The thinking happens at the ends, and the middle only carries.
+
+<Book id="micro" ch={5}>
+
+Newman gives the same warning about any shared layer between services, new or old. Vendors compete by adding features to the middle, and each one invites you to move some behaviour there. He would keep that layer plain and let the services do the thinking.
+
+</Book>
+
+In August, Mara raises the price of gift wrap again. It’s live by the afternoon. Theo finds out from the newsletter.
+
+</Beat>

@@ -1,0 +1,107 @@
+---
+summary: Release so that a mistake reaches few readers, and break things on purpose while it’s safe to learn.
+level: Advanced
+minutes: 40
+objectives:
+  - Limit how many readers a bad release can hurt
+  - Set up a canary that catches slow and rare faults
+  - Run a chaos test with a prediction and a stop button
+related: [availability, observability, disaster-recovery, load-balancing]
+sources:
+  - { title: 'Principles of Chaos Engineering', url: 'https://principlesofchaos.org/' }
+  - { title: 'Amazon Builders’ Library: Automating safe, hands-off deployments', url: 'https://aws.amazon.com/builders-library/automating-safe-hands-off-deployments/' }
+  - { title: 'The Site Reliability Workbook: Canarying Releases', url: 'https://sre.google/workbook/canarying-releases/' }
+  - { title: 'Martin Fowler: Parallel Change', url: 'https://martinfowler.com/bliki/ParallelChange.html' }
+  - { title: 'Argo Rollouts: Analysis', url: 'https://argo-rollouts.readthedocs.io/en/stable/features/analysis/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { YAML, TS, SQL } from './code'
+
+<Beat show="friday" title="Ninety seconds">
+
+It’s ten to five on a Friday. Theo has a small change to the checkout page. The tests pass. He presses the button, and he’s proud of what happens next: ninety seconds later, all 48 servers in Leeds, Rotterdam and Singapore have the new version.
+
+They also have the bug. One order in ten now fails, in three countries, before he has found his coat.
+
+“Good news,” says Mara, reading the messages. “It’s very consistent.”
+
+</Beat>
+
+<Beat show="radius" title="How far a mistake can reach">
+
+Tests catch many bugs, and some will always get through, because no test has real readers, real data and real traffic at once. So plan for a bad release as an ordinary event.
+
+The share of readers a fault can touch is its **blast radius**. You can’t always make mistakes rarer. You can nearly always make them smaller.
+
+The simplest step is a **rolling release**: change a few servers at a time. It keeps the shop open, since each server is out while it restarts. On its own it only delays the harm. Theo’s release was rolling too, and it had nothing that could tell it to stop.
+
+</Beat>
+
+<Beat show="canary" title="A few servers go first">
+
+A **canary** is a small group that gets the new version while everyone else stays on the old. The name comes from the birds that miners took underground to warn them of gas.
+
+Compare the two groups over the **same minutes**. Comparing with yesterday misleads, because Fridays differ from Thursdays. If the new version is clearly worse, go back by machine. People are slow, and at ten to five they’re putting on their coats.
+
+Two settings matter. The group must see enough orders to judge: with 20 orders, one failure means nothing. And the trigger must sit above normal noise, or good releases get thrown out by chance.
+
+<Book id="workbook" ch={16}>
+
+This chapter treats a canary as an experiment with a control group, and works through how big it should be, how long it should run and which measurements deserve trust. It ties the answer to the error budget: a canary spends a small, chosen part of it to find out whether the rest is safe.
+
+</Book>
+
+</Beat>
+
+<Beat show="bake" title="What a short canary misses">
+
+The next bad release is quieter. It leaks memory and works perfectly for eight minutes. The canary watches for three, sees nothing, and lets it through to everyone.
+
+The wait is called **bake time**. It has to be longer than your slowest kind of failure takes to show. That could mean a full cache, a nightly job or a Monday. A long wait has a price, though: on the day the release is the repair, it takes as long.
+
+<Real name="Amazon" href="https://aws.amazon.com/builders-library/automating-safe-hands-off-deployments/">
+
+Amazon’s teams describe releasing in waves, each beginning with a single machine. A typical pipeline waits at least an hour after that first machine and at least 12 hours after the first region. It also waits for a minimum number of requests, so that silence isn’t mistaken for success. Most releases have nobody watching them.
+
+</Real>
+
+</Beat>
+
+<Beat show="undo" title="A way back that works">
+
+Rolling back is only useful if the old version still runs. Code is easy to put back. Data isn’t.
+
+If a release renames a column, the old version looks for a name that’s gone. So change data in small steps that each work with the version before and the version after. This is called **expand and contract**: add the new, move over, remove the old much later.
+
+Two other tools make going back quick. **Blue and green** keeps two full sets of servers and moves the traffic between them. A <Term is="A setting that switches a piece of code on or off while it runs, without a new release.">feature flag</Term> ships the code switched off, then turns it on for 1 reader in 100, then 10.
+
+<CodeTabs label="Release in steps" tabs={[{ name: 'Rollout, YAML', lang: 'yaml', code: YAML }, { name: 'Judge, TypeScript', lang: 'ts', code: TS }, { name: 'Column, SQL', lang: 'sql', code: SQL }]} />
+
+</Beat>
+
+<Beat show="chaos" title="Break it on a Tuesday">
+
+All this rests on machinery that runs only when things go wrong. Does it work? Priya would like to know before a Friday tells her.
+
+On Tuesday morning she writes down a prediction: “If one server dies, nobody will notice.” Then she switches one off. For three minutes the load balancer keeps sending it orders, and about 340 of them vanish.
+
+That’s a **chaos test**. Choose a number that shows readers are fine. Predict that it won’t move. Break one small thing, keep a stop button close, and compare.
+
+<Callout title="Start small, in daylight">
+If you already know it will fail, don’t test it. Fix it first.
+</Callout>
+
+<Book id="release" ch="Chaos Engineering">
+
+Nygard ends his book here for a reason: the behaviour of a whole system can’t be worked out by testing its parts. He sets conditions before anyone breaks anything, among them a measure of health, a way to stop, and a limit on who can be affected.
+
+</Book>
+
+Inkwell’s releases now start with three servers and take fourteen minutes. Theo still ships on Fridays. He finds his coat first.
+
+</Beat>

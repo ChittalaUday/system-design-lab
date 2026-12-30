@@ -1,0 +1,111 @@
+---
+summary: Let several computers agree on one leader, and stay safe when networks split, programs freeze and clocks disagree.
+level: Advanced
+minutes: 50
+objectives:
+  - Explain why a majority can never choose two leaders
+  - Find the failure that a lease allows
+  - Stop a late write from an old leader
+related: [clustering, cap-theorem, replication, idempotency]
+sources:
+  - { title: 'In Search of an Understandable Consensus Algorithm (Raft), Ongaro and Ousterhout', url: 'https://raft.github.io/raft.pdf' }
+  - { title: 'The Chubby lock service for loosely-coupled distributed systems, Burrows', url: 'https://static.googleusercontent.com/media/research.google.com/en//archive/chubby-osdi06.pdf' }
+  - { title: 'Martin Kleppmann: How to do distributed locking', url: 'https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html' }
+  - { title: 'Time, Clocks, and the Ordering of Events in a Distributed System, Lamport', url: 'https://lamport.azurewebsites.net/pubs/time-clocks.pdf' }
+  - { title: 'Spanner: TrueTime and external consistency', url: 'https://cloud.google.com/spanner/docs/true-time-external-consistency' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, GO, SQL } from './code'
+
+<Beat show="shelf" title="Two holders of one shelf">
+
+Shelf 14 holds the last signed copy of *The Salt Orchard*. Leeds and Rotterdam both sell from it, so they take turns: whoever has the shelf has it until half past, to the second.
+
+On Thursday the signed copy is sold to two readers. Both computers kept records. Leeds packed it at 10:00:28, two seconds before its time was up. Rotterdam packed it at 10:00:33, three seconds after its turn began.
+
+“So one of the clocks is wrong,” says Mara. Priya has checked. Each is within a few seconds of the true time. “They’re both right,” she says. “They aren’t the same.”
+
+</Beat>
+
+<Beat show="clocks" title="What a clock can tell you">
+
+Every computer has its own clock, and each drifts a little. A service on the network corrects them now and then, so a clock can even jump backwards. Two stamps from two computers can’t tell you which event came first, unless they’re further apart than the clocks might be.
+
+Often you only need the order. For that, a counter is better. Each computer counts its events and sends its count with every message. The receiver moves its own counter past the one it received. This is a <Term is="A counter passed along with messages. If one event could have caused another, its number is lower. The reverse isn’t always true.">logical clock</Term>: cause always has a lower number than effect.
+
+To measure a length of time on one computer, use its **monotonic** clock, which never jumps back.
+
+<Book id="ddia" ch={8}>
+
+Kleppmann spends much of this chapter taking away things we rely on: the network, the clock, and the idea that a program knows it’s running. A program can stop for seconds and never notice. What a single computer believes about itself proves nothing, he argues, so decisions should rest on a group.
+
+</Book>
+
+</Beat>
+
+<Beat show="majority" title="Why more than half">
+
+So let a group decide who has the shelf. How many must agree?
+
+If two votes out of five were enough, a broken link could leave two groups that each choose a leader. With three, that can’t happen. Any two groups of three out of five have a member in common, and that member votes once.
+
+<Callout title="Quorum">
+A quorum is a number of votes large enough that any two quorums overlap. More than half of all voters always works, counting the ones that are down.
+</Callout>
+
+This also tells you how many computers to buy. Five voters survive two failures. Six survive two as well, so the sixth adds cost and no safety.
+
+The price is that a minority must stop. If three of five are down, nobody gets the shelf, even though two computers are fine.
+
+</Beat>
+
+<Beat show="election" title="An election, step by step">
+
+Time is split into numbered **terms**, and each term has at most one leader. The leader sends regular signs of life. If they stop, a voter waits a little, raises the term by one, votes for itself and asks the rest.
+
+Each voter gives one vote per term, to the first who asks, and writes it down before answering. Three votes win. If two stand together, the votes may split and nobody wins, so everyone waits a **random** time before trying again.
+
+Whoever sees a higher term than its own steps back at once.
+
+This is the first half of **Raft**. The second half uses the same majorities to agree on a list of changes, in one order, so that a group of databases can act as one. Agreeing like this is called **consensus**. Paxos is the older way to reach it.
+
+<CodeTabs label="Vote, lead, refuse" tabs={[{ name: 'Voter, TypeScript', lang: 'ts', code: TS }, { name: 'Leader, Go', lang: 'go', code: GO }, { name: 'Shelf, SQL', lang: 'sql', code: SQL }]} />
+
+</Beat>
+
+<Beat show="drift" title="A lease needs honest clocks">
+
+A crashed leader can’t hand back the shelf. So it only gets a **lease**: the voters promise to choose nobody else for three seconds, and the leader keeps asking for more.
+
+Nobody compares times of day here, only lengths. That’s much safer. It still assumes that three seconds last about as long everywhere. If the leader’s clock runs slow and a voter’s runs fast, the voter is free before the leader stops.
+
+The cure is to stop early, by more than the worst drift you can imagine.
+
+<Real name="Google’s Chubby" href="https://static.googleusercontent.com/media/research.google.com/en//archive/chubby-osdi06.pdf">
+
+Chubby is Google’s lock service. Its paper describes a cell of typically five computers. The master needs votes from a majority, plus their promise not to choose another for a few seconds, which it keeps renewing. The paper mentions two recent elections that took 6 and 4 seconds, and some that took 30. It also hands lock holders a **sequencer** that other servers can check, for the problem that comes next.
+
+</Real>
+
+</Beat>
+
+<Beat show="fence" title="The number that settles it">
+
+Now the case that no clock can fix. Leeds checks its lease and has two seconds left. Then the whole program freezes, perhaps to tidy its memory. The lease ends, Rotterdam takes over and packs the book. Leeds wakes up and carries on with the next line of code: pack the book.
+
+Leeds can’t protect the shelf, because it doesn’t know that anything happened. The shelf can. Every holder sends its term along, and the shelf remembers the highest it has seen. A write with a lower number is refused. That number is a **fencing token**.
+
+<Book id="ddia" ch={9}>
+
+This chapter shows that many problems which look different are the same one: choosing a leader, taking a lock, making a name unique, putting changes in one order. All need consensus. Its practical advice is to use a proven service for it, and not to write your own.
+
+</Book>
+
+Inkwell does that. Five small etcd servers do the voting, holders stop early, and every shelf checks the number. The signed copy went to the reader who paid first. Priya decided which one that was from the payment service’s own list, and didn’t look at a clock.
+
+</Beat>

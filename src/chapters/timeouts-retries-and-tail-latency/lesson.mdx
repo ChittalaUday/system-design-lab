@@ -1,0 +1,121 @@
+---
+summary: Decide how long to wait, when to try again and when to say no, so that a short fault stays short.
+level: Advanced
+minutes: 45
+objectives:
+  - Choose a timeout from measured answers
+  - Cause an overload that outlives its cause, then end it
+  - Limit retries so that they help readers without hurting servers
+related: [circuit-breaker, idempotency, rate-limiting, observability]
+sources:
+  - { title: 'Metastable Failures in Distributed Systems, Bronson et al.', url: 'https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf' }
+  - { title: 'The Tail at Scale, Dean and Barroso', url: 'https://research.google/pubs/the-tail-at-scale/' }
+  - { title: 'Amazon Builders’ Library: Timeouts, retries, and backoff with jitter', url: 'https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/' }
+  - { title: 'Site Reliability Engineering: Addressing Cascading Failures', url: 'https://sre.google/sre-book/addressing-cascading-failures/' }
+  - { title: 'Site Reliability Engineering: Handling Overload', url: 'https://sre.google/sre-book/handling-overload/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, PY, GO } from './code'
+
+<Beat show="outage" title="Two seconds, two hours">
+
+At 11:04 on a Friday the payment service pauses for two seconds. A disk was busy. By 11:05 the disk is fine, the network is fine and the payment service is running at full speed.
+
+At 13:00 nobody can buy a book.
+
+Theo has checked everything he can think of. There is no fault left to find. “So who’s keeping it busy?” asks Mara. He looks at who is calling. It’s Inkwell’s own checkout, asking for the same payments over and over.
+
+</Beat>
+
+<Beat show="timeout" title="How long to wait">
+
+A call to another machine can be answered, refused or lost. Lost looks the same as slow, so every call needs a **timeout**: the moment you stop waiting. Without one, a reader can hang for ever, holding a connection and some memory on your side.
+
+Choose it from measurements. Look at how long the other side normally takes, and set the limit a little above its slow end. The usual yardstick is a <Term is="p99 is the time that 99 answers in 100 beat. p99.9 is the time that 999 in 1,000 beat.">percentile</Term> such as p99.9.
+
+A shorter timeout rescues readers from stuck calls. One that’s too short gives up on good answers and asks for them again, which creates load out of nothing.
+
+</Beat>
+
+<Beat show="ghost" title="The call you gave up on">
+
+Checkout waits one second, gives up and **retries**. For a stuck call that’s right: the second try nearly always works.
+
+During the pause it’s different. The first try is still sitting in the queue. Payments can’t tell that nobody is waiting, so it will do that work, and the second try’s, and the third’s. All three answers arrive after Checkout has left.
+
+Retrying a payment also needs a key that marks every try as the same payment. That’s [idempotency](/learn/idempotency), and without it you’d charge people twice.
+
+</Beat>
+
+<Beat show="stuck" title="The fault ends and the outage doesn’t">
+
+Payments can finish 1,000 calls a second. Readers bring 750 orders. That’s comfortable, until every order fails and is tried four times. Then 3,000 calls arrive each second, the queue stays longer than Checkout’s patience, every answer is late, and every order is tried four times.
+
+This is a **metastable failure**: a small push moves the system into a bad state, and the bad state keeps itself going. Taking away the push changes nothing. Something has to cut the load.
+
+<Real name="large internet companies" href="https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf">
+
+Bronson and his co-authors gave this pattern its name in 2021, from outages they had seen in large systems. Their retry example is a database that copes with 300 queries a second and normally gets 280. After a ten-second network fault, one retry per query keeps it at 560 for good. They note that the cause is often a feature added to make things more reliable.
+
+</Real>
+
+</Beat>
+
+<Beat show="layers" title="Retries multiply">
+
+It’s worse when several layers retry. The page makes three tries, each makes Checkout do three, and each of those makes Payments do three. One click is now 27 calls to a ledger that was failing already.
+
+<Callout title="Retry in one place">
+Pick one layer, usually the one nearest the reader, and let the others pass the failure up.
+</Callout>
+
+<Book id="sre" ch={22}>
+
+This chapter follows one overloaded server as it drags down the rest, and shows how well-meant retries feed the process. Its advice matches what Inkwell needs: retry with a random, growing delay, limit retries for the whole process as well as for each request, and send the deadline along with the call so that later stages can drop work that’s already pointless.
+
+</Book>
+
+</Beat>
+
+<Beat show="fixes" title="What ends the storm">
+
+Theo’s first idea is **backoff**: wait before each retry, longer every time. He adds <Term is="A random part in the waiting time, so that callers who failed together don’t come back together.">jitter</Term> so that callers don’t return in step. It’s good manners, and it helps orders outlive a short fault. It doesn’t end the storm. New readers keep arriving, so the same number of retries lands each second, only later.
+
+What ends it is less load:
+
+- A **retry budget** caps retries across all orders. Past the cap, Checkout fails quickly.
+- **Load shedding** keeps the queue short and turns the rest away at once. The calls that do get in are answered while somebody is still there.
+- A **deadline** sent with each call lets Payments skip work nobody wants.
+
+<CodeTabs label="Retrying with limits" tabs={[{ name: 'Caller, TypeScript', lang: 'ts', code: TS }, { name: 'Caller, Python', lang: 'python', code: PY }, { name: 'Server, Go', lang: 'go', code: GO }]} />
+
+<Book id="release" ch="Stability Patterns">
+
+Nygard treats these as a set. A timeout protects the caller from a neighbour’s trouble, failing fast spares everyone a pointless wait, and shedding load lets a server choose what it can finish. He is wary of instant retries, because whatever broke the first call is probably still broken.
+
+</Book>
+
+</Beat>
+
+<Beat show="fan" title="Rare becomes common">
+
+Even on a good day some calls are slow. A machine tidies its memory, a disk hiccups, a packet is lost. The slowest few in a hundred are called the **tail**.
+
+One slow call in a hundred sounds fine. But the search page asks many machines and waits for all of them, so it’s as slow as the slowest. With 100 machines, 63 pages in 100 meet at least one slow answer. Averages hide this, which is why we watch p99.
+
+</Beat>
+
+<Beat show="hedge" title="Ask twice, on purpose">
+
+If the slowness is one machine’s bad luck, ask another. A **hedged request** waits until a call is slower than, say, 95 in 100, then sends a copy elsewhere and uses the first answer. That adds about 5% more work. In Google’s test, reading 1,000 values from 100 servers, the slowest 1 in 1,000 went from 1,800 ms to 74 ms with 2% more requests.
+
+Hedge reads only, and never when everything is slow. Then it’s a retry storm with a nicer name.
+
+By Monday, Checkout gives up after half a second, tries again with a growing random wait, and has a budget. Payments keeps a short queue. The disk pauses again on Tuesday. A few hundred orders fail, and by the time Theo opens the graph it’s over.
+
+</Beat>

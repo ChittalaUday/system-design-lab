@@ -1,0 +1,121 @@
+---
+summary: Five ways to push a system before your readers do, and the different fault each of them finds.
+level: Intermediate
+minutes: 40
+objectives:
+  - Choose the test that can find a given fault
+  - Find a system’s limit, and say which part sets it
+  - Catch a slow leak in hours, not days
+related: [benchmarks-that-lie, capacity-laws, scalability, chaos-tests-and-safe-deploys]
+sources:
+  - { title: 'Grafana k6 documentation: Load test types', url: 'https://grafana.com/docs/k6/latest/testing-guides/test-types/' }
+  - { title: 'AWS: Summary of the Amazon Kinesis Event, November 2020', url: 'https://aws.amazon.com/message/11201/' }
+  - { title: 'Shopify Engineering: Performance Testing At Scale', url: 'https://shopify.engineering/scale-performance-testing' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { K6, PY } from './code'
+
+<Beat show="ninth" title="Passed on Monday">
+
+On Monday the new release passed its load test: 600 requests a second for an hour, three times an ordinary day, and not one failure. Theo printed the graph.
+
+On Wednesday of the following week, at ten in the evening, the shop stops. It isn’t busy. All four servers have run out of memory, and they’ve done it within the same minute.
+
+“But we tested it,” says Theo. “We did,” says Priya. “For an hour.”
+
+</Beat>
+
+<Beat show="shapes" title="Five questions, five shapes">
+
+A test asks one question. Theo’s asked whether the shop can take a busy hour, and the answer was honest. Nobody had asked what happens after nine days.
+
+- A **load test** holds the load you expect. Does it cope?
+- A **stress test** goes past the limit, then stops. Does it recover?
+- A **spike test** jumps in an instant. Does it cope before help arrives?
+- A **soak test** holds an ordinary load for a long time. What builds up?
+- A **breakpoint test** climbs until something gives. Where’s the limit?
+
+Before any of them comes a <Term is="A minute or so with a handful of users, to check that the test and the system work at all.">smoke test</Term>. It saves you from learning at midnight that the password was wrong.
+
+<Callout title="Write the rule first">
+Decide what counts as failing before the test starts. Afterwards, every graph looks acceptable to somebody.
+</Callout>
+
+</Beat>
+
+<Beat show="limit" title="Where it breaks, and what broke">
+
+Theo starts with the limit. He lets the load climb from 200 a second. The shop adds servers, as it was built to, and copes. At about 1,100 it stops coping, and adding servers no longer helps.
+
+The database allows 240 connections and each server opens 20. The thirteenth server gets none. The number was sitting in a settings file, waiting for a sale big enough to find it.
+
+His first climb had taken fifteen minutes and broken at 390. That was true as well, but it was a different limit: servers take three minutes to start, and the load had outrun them. **A limit without a cause is half an answer.**
+
+<Real name="Amazon Kinesis" href="https://aws.amazon.com/message/11201/">
+
+In November 2020, AWS added a small amount of capacity to the front-end servers of Kinesis. Each of those servers keeps an operating-system thread for every other one, so the addition pushed all of them over a configured thread limit, and the service failed. AWS’s account says it would move to fewer, larger servers and add alarms on thread use. Growing the fleet was what broke it.
+
+</Real>
+
+</Beat>
+
+<Beat show="spike" title="Before help arrives">
+
+When the shop gets busy it starts more servers. That takes three minutes. In a gentle climb nobody notices. When a newsletter goes out, the crowd arrives in seconds, and the servers already running have to take it alone.
+
+So a spike test measures two things: how much spare room you keep, and how fast the rest turns up. Keeping spare servers costs money every hour of the year. Not keeping them costs three bad minutes per newsletter. Only Mara can say which is cheaper.
+
+</Beat>
+
+<Beat show="stress" title="Well again, or not">
+
+Every system fails if you push hard enough, so failing isn’t the interesting part. **Watch what happens after the push ends.**
+
+One version of the shop let requests queue for as long as they liked. During the stress test the queue grew to hundreds of thousands. When the load dropped, the servers were still working through it, carefully preparing pages for readers who had closed the tab long ago. Everyone new had to wait behind them.
+
+With a queue of at most ten seconds, some readers are turned away at the peak and the shop is well as soon as it’s over.
+
+<Book id="release" ch="Stabilize Your System">
+
+Nygard separates a sudden **impulse** from a steady **strain**, and argues that both find cracks which ordinary testing leaves alone. He’s especially firm about long runs. A server that is only ever tested for an hour has never been tested for the life it will lead, so run one for days, at a modest load, and see what gives.
+
+</Book>
+
+</Beat>
+
+<Beat show="soak" title="Fifty-two bytes">
+
+The fault was a list. For each request the new release remembered 52 bytes and never let go. That’s a <Term is="Memory a program keeps although it will never use it again.">memory leak</Term>. At 50 requests a second per server, 2 GB of spare memory lasts just under nine days.
+
+The load test did leak: about 11 MB in its hour, lost among caches that were still filling. Leaks aren’t the only thing that builds up. Log files, database connections, temporary tables and queues all do.
+
+You can’t wait nine days before each release. You can watch the **slope**. Run for ten hours, ignore the first half while the caches warm, and ask where memory is heading. If the line isn’t level, the test fails, long before anything breaks.
+
+<CodeTabs label="Tests as code" tabs={[{ name: 'k6', lang: 'js', code: K6 }, { name: 'Python', lang: 'python', code: PY }]} />
+
+</Beat>
+
+<Beat show="plan" title="A night’s work">
+
+A test is only as good as its likeness to the real thing. Use a database of the real size, ask for many different books, and mix reading with buying. Push from machines that aren’t the bottleneck themselves. If you test in the live shop, warn people, start small and keep a hand on the stop button.
+
+<Real name="Shopify" href="https://shopify.engineering/scale-performance-testing">
+
+Before each Black Friday weekend, Shopify scales its platform up to the size planned for the event and sends it simulated peak traffic. Afterwards it scales back down and studies the results. Rehearsing at full size also tests the scaling itself.
+
+</Real>
+
+<Book id="sre" ch={17}>
+
+Google’s chapter treats tests as a way to measure confidence, from small checks of one function to whole systems in use. Stress tests have their own place there, because components often don’t slow down politely as they near their limits. You want to have seen the edge before you depend on it.
+
+</Book>
+
+Inkwell now runs all five each time, sixteen hours, most of it while everyone sleeps. The list that never forgot is gone. Theo has printed a new graph. It’s a flat line, ten hours long, and he’s prouder of it than of the first one.
+
+</Beat>

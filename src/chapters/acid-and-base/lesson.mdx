@@ -1,0 +1,117 @@
+---
+summary: Decide which data must never be wrong, which may be wrong for a moment, and what each promise costs.
+level: Intermediate
+minutes: 40
+objectives:
+  - Name the accident that each letter of ACID prevents
+  - Say what a BASE system promises, and what it doesn’t
+  - Choose a promise for each piece of data, with a reason
+related: [transactions, cap-theorem, replication, databases-and-dbms, idempotency]
+sources:
+  - { title: 'PostgreSQL: Asynchronous Commit', url: 'https://www.postgresql.org/docs/current/wal-async-commit.html' }
+  - { title: 'Eventually Consistent, Revisited, Werner Vogels', url: 'https://www.allthingsdistributed.com/2008/12/eventually_consistent.html' }
+  - { title: 'ACIDRain, Warszawski and Bailis (2017)', url: 'http://www.bailis.org/papers/acidrain-sigmod2017.pdf' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { SQL, TS, GO } from './code'
+
+<Beat show="twice" title="One card, two books">
+
+A reader has a £20 gift card and two tabs open. She buys *The Salt Orchard* in both, at the same moment, by accident. Both orders go through. Inkwell has sold two books at £14.99 for £20.
+
+The same morning, Theo finds that the “readers now” number on the home page says 904 when 900 people are there.
+
+“Which one do I fix first?” he asks. Priya, who used to work in a bank, looks at him for a while. “One of those isn’t broken,” she says.
+
+</Beat>
+
+<Beat show="half" title="All of it, or none of it">
+
+Paying by card is two changes: take the money off the card, and create the order. If the power goes between them, the reader has paid for nothing.
+
+A **transaction** wraps the changes together. If anything stops it before the end, the database undoes the part that was done. That’s **atomicity**, the A in ACID. The reader sees an error, her card still says £20.00, and she can try again.
+
+Atomicity is about crashes and errors. It wouldn’t have helped with the two tabs: neither payment crashed.
+
+</Beat>
+
+<Beat show="apart" title="As if nobody else were there">
+
+Here’s what the two tabs did. Both read the card: £20.00, enough. Both did the sum. Both wrote £5.01. The second write covered the first, and no step in either payment was wrong by itself.
+
+**Isolation**, the I, means that transactions running together don’t trip over each other. In its full form, the result is the same as if they had run one after another. One way to get it is a <Term is="A claim on a row. Others who want to change it must wait until the claim is released.">lock</Term>: the second payment waits, then reads £5.01 and is refused.
+
+Databases offer weaker forms too, and often use one by default. The [transactions](/learn/transactions) chapter is about exactly what each allows.
+
+<Real name="twelve shop systems, tested" href="http://www.bailis.org/papers/acidrain-sigmod2017.pdf">
+
+In 2017 two Stanford researchers examined 12 popular open-source shop systems, used by over two million websites. They found 22 ways to abuse simultaneous requests, including spending a gift card more than once and taking stock without paying for it. Most of them came from using transactions incorrectly, so a stronger database setting alone wouldn’t have fixed those.
+
+</Real>
+
+</Beat>
+
+<Beat show="disk" title="Paid means paid">
+
+**Durability** is the D. Once the database has said “committed”, a crash can’t take it back. So before it answers, it writes the change to a log on the disk. That trip takes a few milliseconds, which is often most of the time a small transaction takes.
+
+You can ask PostgreSQL to skip the wait. It then answers at once and writes the log a moment later, so a crash can lose the last few transactions. That’s fine for clicks. It’s wrong for “your order is confirmed”.
+
+<Book id="dbint" ch={5}>
+
+Petrov takes this apart piece by piece. Changes go to an append-only log first, and the tables on disk are allowed to lag behind it. After a crash the database reads the log again: it repeats work that was committed and reverses work that wasn’t. Atomicity and durability both come out of that one log.
+
+</Book>
+
+</Beat>
+
+<Beat show="rule" title="The C is mostly yours">
+
+**Consistency** means that the data obeys its rules before and after every transaction. A balance is never negative. Every order points at a real card.
+
+There’s no switch for this one. The database can enforce the rules you write down, as constraints. The rest depends on your transactions being correct, and on the other three letters keeping them whole. A rule that nobody wrote down is kept by nobody.
+
+This C also isn’t the C in the [CAP theorem](/learn/cap-theorem). That one is about copies agreeing.
+
+<Book id="ddia" ch={7}>
+
+Kleppmann makes the same complaint: atomicity, isolation and durability belong to the database, while consistency depends on how the application uses it. He also warns that “ACID” on a box tells you less than you’d hope, because products mean different things by isolation. BASE, he says, is vaguer still.
+
+</Book>
+
+<CodeTabs label="Two promises in code" tabs={[{ name: 'SQL', lang: 'sql', code: SQL }, { name: 'TypeScript', lang: 'ts', code: TS }, { name: 'Counter (Go)', lang: 'go', code: GO }]} />
+
+</Beat>
+
+<Beat show="settle" title="Wrong for a moment, on purpose">
+
+Now the counter. It could have a transaction for every arrival, but then every visit queues for the same row. With a 5 ms disk trip each, one row takes 200 changes a second, and the sale brings 2,000.
+
+So each server counts its own readers and reports now and then. The style has a name, chosen as a joke about chemistry: **BASE**.
+
+- **Basically available:** the page always gets an answer, even if part of the system is down.
+- **Soft state:** the stored number may still be moving, because reports are on their way.
+- **Eventual consistency:** when the changes stop, every copy ends up with the same value.
+
+Look at what’s missing. Nothing says how long “eventually” is, or how far off the number may be. You have to choose that, and measure it.
+
+</Beat>
+
+<Beat show="sort" title="Choose for each piece of data">
+
+ACID and BASE aren’t two kinds of company. Inkwell uses both, in one database, on one page.
+
+<Callout title="The question to ask">
+If two people see different answers for a second, does anyone lose money or a promise? If yes, use a transaction. If no, let it settle later and say how wrong it may be.
+</Callout>
+
+Strict promises cost waiting: for the disk, for a lock, sometimes for another machine. Loose ones cost thinking: someone must decide how two versions are combined, and what the page says in the meantime.
+
+Theo puts the gift card in a transaction and leaves the counter alone. By the afternoon it’s off by seven. Nobody minds.
+
+</Beat>

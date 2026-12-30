@@ -1,0 +1,118 @@
+---
+summary: Turn names into addresses, and move a shop without losing the readers who remember where it used to be.
+level: Starter
+minutes: 35
+objectives:
+  - Follow a lookup from the root down to the answer
+  - Predict when a change reaches everybody
+  - Plan a move that no reader notices
+related: [ip, cdn, load-balancing, service-discovery]
+sources:
+  - { title: 'RFC 1034: Domain Names, Concepts and Facilities', url: 'https://www.rfc-editor.org/rfc/rfc1034' }
+  - { title: 'RFC 1035: Domain Names, Implementation and Specification', url: 'https://www.rfc-editor.org/rfc/rfc1035' }
+  - { title: 'RFC 2308: Negative Caching of DNS Queries', url: 'https://www.rfc-editor.org/rfc/rfc2308' }
+  - { title: 'IANA: Root Servers', url: 'https://www.iana.org/domains/root/servers' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { ZONE, SH, TS } from './code'
+
+<Beat show="weekend" title="Half the readers stayed behind">
+
+On Friday afternoon the shop moves to a proper host. No more server under the desk. Theo changes the address that goes with the shop’s name, opens it on his phone, and there it is. He switches the old machine off and goes home.
+
+On Saturday morning, orders are at half their usual number. Mara’s sister says the shop is closed. Mara opens it on her own laptop, and it’s open.
+
+“It’s working,” says Theo.
+
+“For whom?” asks Mara.
+
+By Sunday evening it’s working for everyone. Nobody has touched it.
+
+</Beat>
+
+<Beat show="walk" title="Who knows where the shop is?">
+
+People use names. Machines use addresses, such as `198.51.100.7`. The **Domain Name System**, or DNS, turns one into the other, and it has no single list. It’s a chain of servers that each know who to ask next.
+
+Your computer asks a <Term is="A server that looks names up for others and remembers the answers. Your internet provider runs one, and there are public ones.">resolver</Term>. If the resolver knows nothing, it starts at the top:
+
+- A **root server** knows who looks after each ending, such as `.com` or `.example`.
+- The **TLD server** for that ending knows who looks after `inkwell.example`. TLD is short for top-level domain.
+- Inkwell’s own **authoritative server** has the answer.
+
+Your question to the resolver is **recursive**: “find this out for me”. The resolver’s questions are **iterative**: “tell me what you know, or who to ask”. When it already has the answer, nobody needs asking. That’s a **non-recursive** query, and it’s the usual case.
+
+</Beat>
+
+<Beat show="records" title="What an answer looks like">
+
+The authoritative server holds **records**. Each has a name, a type, a value and a time.
+
+An **A** record gives an IPv4 address and **AAAA** an IPv6 one. A **CNAME** says “look up this other name instead”. **MX** says where mail goes, **NS** names the servers in charge, and **TXT** holds notes. There’s also **reverse DNS**, where a **PTR** record turns an address back into a name. Mail servers often check it before they trust a sender.
+
+<CodeTabs label="Records, and how to look at them" tabs={[{ name: 'Zone file', lang: 'txt', code: ZONE }, { name: 'Shell', lang: 'bash', code: SH }, { name: 'TypeScript', lang: 'ts', code: TS }]} />
+
+</Beat>
+
+<Beat show="zones" title="Who may change what">
+
+DNS is shared out in **zones**. A zone is a part of the tree with one owner. The owners of `.example` hand `inkwell.example` to Inkwell, and from then on Theo can add any **subdomain** he likes, such as `warehouse.inkwell.example`, without asking anyone.
+
+That’s how a system with hundreds of millions of names works without a head office. Nobody has the whole list. Everybody looks after their own page of it.
+
+<Book id="kurose" ch={2}>
+
+Kurose and Ross ask why there isn’t one big server with every name in it. They answer from every side: it would be a single thing to break, far from most people, and overwhelmed by both the questions and the changes. The tree of owners, and the copies kept along the way, are what make DNS possible at this size.
+
+</Book>
+
+</Beat>
+
+<Beat show="copies" title="Why the weekend went quiet">
+
+Asking three servers for every visit would be slow, so everyone along the way keeps a copy: the resolver, the computer, sometimes the browser. How long they may keep it is written on the record. It’s called the **TTL**, <Term is="The number of seconds that anyone may keep a copy of this answer.">time to live</Term>.
+
+Theo’s said 24 hours. A resolver that had asked at five to five on Friday was entitled to send people to the old server until five to five on Saturday. A few keep answers longer than they should. His phone had never asked before, so it got the new address at once.
+
+<Callout title="When will everyone have the new answer?">
+One old TTL after you change it. Shortening the TTL only helps with copies that haven’t been made yet.
+</Callout>
+
+A “no such name” answer is remembered too. Look a new name up before you’ve created it, and you may have to wait to see it.
+
+<Real name="Slack, September 2021" href="https://slack.engineering/what-happened-during-slacks-dnssec-rollout/">
+
+Slack’s engineers undid a change to their DNS, believing that one record above them, in `.com`, was never cached. Resolvers had been told to keep it for 24 hours, and Slack couldn’t change that number. For those resolvers, Slack’s name stopped working. The team ended up asking internet providers around the world to clear their copies.
+
+</Real>
+
+</Beat>
+
+<Beat show="outage" title="When the name is all that’s broken">
+
+If Inkwell’s name server stops answering, the shop is as well as ever and nobody can find it. Copies carry you for a while, as long as the TTL. After that, each resolver comes to ask, and hears nothing.
+
+So a zone lists at least two name servers, and it’s wise to put them with different companies. DNS will also hand out several addresses for one name, which spreads readers over several servers, roughly.
+
+<Book id="release" ch="Interconnect">
+
+Nygard treats DNS as the simplest way for machines to find each other, and a clumsy way to share out work. The caller picks an address and holds on to it, and DNS doesn’t know whether the server behind it is alive. If you need to steer traffic, he’d rather you put something in front that can see.
+
+</Book>
+
+</Beat>
+
+<Beat show="plan" title="Next time, start the day before">
+
+The warehouse system moves a month later. The day before, Theo cuts the TTL to five minutes and leaves everything else alone. By Friday morning, every old copy has gone and each resolver asks again every five minutes.
+
+He moves the name at ten. By a quarter past, nearly everyone has followed. The old server stays on until its last visitor leaves, a little after noon.
+
+Mara asks what he did that was different. “I waited first,” says Theo.
+
+</Beat>

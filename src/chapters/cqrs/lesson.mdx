@@ -1,0 +1,112 @@
+---
+summary: Use one shape of data for changing things and another for showing them, and decide how far apart they may drift.
+level: Advanced
+minutes: 40
+objectives:
+  - Separate the write side from the read side, and know when not to
+  - Set a limit on how far behind a page may be, and keep to it
+  - Make sure people always see their own changes
+related: [event-sourcing, event-driven-architecture, replication, caching]
+sources:
+  - { title: 'CQRS, Martin Fowler', url: 'https://martinfowler.com/bliki/CQRS.html' }
+  - { title: 'CQRS pattern, Azure Architecture Center', url: 'https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs' }
+  - { title: 'PostgreSQL: REFRESH MATERIALIZED VIEW', url: 'https://www.postgresql.org/docs/current/sql-refreshmaterializedview.html' }
+  - { title: 'Netflix revamps Tudum’s CQRS architecture, InfoQ', url: 'https://www.infoq.com/news/2025/08/netflix-tudum-cqrs-raw-hollow/' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { TS, SQL, VIEW } from './code'
+
+<Beat show="every" title="A chart in every sale">
+
+Mara wanted the bestseller chart to be exact, so Theo recalculated it on every sale. That was two years and twenty million sale lines ago.
+
+Now each payment adds up the shop’s whole history before it can finish. On a quiet morning it takes two seconds. On publication day, buyers queue behind each other’s arithmetic and some give up.
+
+“So the more we sell,” says Mara, “the harder it is to buy.”
+
+</Beat>
+
+<Beat show="shapes" title="Two jobs, two shapes">
+
+Paying and looking at a chart use the same facts for different work. A sale adds one line, checks the rules and must be exact. The chart wants thousands of lines boiled down to twenty.
+
+**CQRS** gives each job its own model. A <Term is="A request to change something. It can be refused.">command</Term> goes to the write side, which guards the rules. A <Term is="A request to see something. It changes nothing.">query</Term> goes to the read side, which holds answers in the shape the page needs. The name stands for *command query responsibility segregation*.
+
+The two sides needn’t be two databases. Separate code over the same tables is the mildest form, and often enough.
+
+</Beat>
+
+<Beat show="ways" title="Pay once, not every time">
+
+Counting at each look is worse than counting at each sale, because people look more than they buy. So the shop stores the answer.
+
+The easy way is a **materialized view**: the database keeps the result of a query, and you refresh it on a timer. If a chart that’s ten minutes old is fine, stop there.
+
+If it isn’t, an updater can add each sale to a small read table as it happens. The page then reads twenty rows.
+
+<CodeTabs label="Keep a chart ready to read" tabs={[{ name: 'Updater', lang: 'ts', code: TS }, { name: 'Read tables', lang: 'sql', code: SQL }, { name: 'On a timer', lang: 'sql', code: VIEW }]} />
+
+<Book id="ddia" ch={12}>
+
+Kleppmann draws a line between the work done when data is written and the work done when it’s read. An index, a cache and a materialized view all move that line: more effort on each write, less on each read. CQRS is a decision about where to put it.
+
+</Book>
+
+</Beat>
+
+<Beat show="behind" title="How far behind is fine?">
+
+The read tables follow the sales. They’re always a little late. This is **eventual consistency**: stop selling for a moment and the two will agree.
+
+Late isn’t broken, as long as somebody has said how late is allowed. Mara picks two seconds for the chart. Now the shop can measure the gap, and be told when it’s too wide.
+
+<Callout title="Write the limit down">
+For each page: how old may it be, and what do people see when it’s older than that?
+</Callout>
+
+<Real name="Netflix Tudum" href="https://www.infoq.com/news/2025/08/netflix-tudum-cqrs-raw-hollow/">
+
+Netflix’s fan site was built with CQRS: edits went through Kafka into a Cassandra read store with a cache in front. InfoQ reports that editors could wait tens of seconds to preview a change, because the cache refreshed in turns. The team replaced the read side with an in-memory store, and concluded that CQRS wasn’t the best fit there.
+
+</Real>
+
+</Beat>
+
+<Beat show="own" title="My own order must be there">
+
+A reader buys a book and opens “my orders”. It’s empty, because the read tables are half a second behind. She buys it again.
+
+Strangers don’t notice half a second. The person who made the change always does. So anything a person has just changed is read from the write side, until the copy has caught up.
+
+It’s tempting to go further and send everyone to the main tables when the copy is late. Don’t. That returns all the work the read side was built to take away, at the worst moment. Show the old chart, with its time.
+
+<Book id="ddia" ch={5}>
+
+This is the same problem that copies of a database have. Kleppmann calls the promise people need **read-your-writes**: you may not see what others have done yet, but you always see what you did.
+
+</Book>
+
+</Beat>
+
+<Beat show="events" title="Together with event sourcing">
+
+CQRS and [event sourcing](/learn/event-sourcing) are separate ideas that fit together well. A list of events is a good record and a poor thing to search. So the events are the write side, and each page has read tables built from them.
+
+This makes read tables disposable. If a bug spoils one, build it again from the events. If marketing wants a new page, replay the past into a new table and switch over when it’s ready.
+
+</Beat>
+
+<Beat show="now" title="What the shop does now">
+
+Payments take milliseconds again. The chart is half a second behind on most days, and says so when it’s more.
+
+The gains: each side grows on its own, pages read simple rows, and rules live in one place. The price: a second copy, an updater that can stop, events that can arrive twice, and pages that can disagree for a moment.
+
+It suits places where people look far more than they change things, or where the two need very different shapes. Fowler’s advice is to be careful: for most systems it adds risk without enough in return. Inkwell uses it for the chart and for search. The page where staff edit suppliers is still one table and one form.
+
+</Beat>

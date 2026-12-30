@@ -1,0 +1,112 @@
+---
+summary: Keep facts in tables, ask for them in SQL, and notice how many questions one page is asking.
+level: Starter
+minutes: 35
+objectives:
+  - Count the queries behind a page and cut them down
+  - Tell a slow database from a chatty page
+  - Decide which answers may be saved, and how old they may get
+related: [databases-and-dbms, indexes, nosql-databases, normalization-and-denormalization]
+sources:
+  - { title: 'Rails guides: the N + 1 queries problem', url: 'https://guides.rubyonrails.org/active_record_querying.html' }
+  - { title: 'PostgreSQL documentation: Materialized views', url: 'https://www.postgresql.org/docs/current/rules-materializedviews.html' }
+  - { title: 'PostgreSQL documentation: REFRESH MATERIALIZED VIEW', url: 'https://www.postgresql.org/docs/current/sql-refreshmaterializedview.html' }
+  - { title: 'SQLite: Many small queries are efficient in SQLite', url: 'https://www.sqlite.org/np1queryprob.html' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { SQL, TS, PY } from './code'
+
+<Beat show="sale" title="One page, 101 questions">
+
+It’s Inkwell’s anniversary sale. Readers come back to check their past orders, and the “my orders” page takes four seconds to open. By eleven o’clock it doesn’t open at all.
+
+Theo looks for a slow query and can’t find one. Every query finishes in a fraction of a millisecond. Priya looks at the same log and counts lines instead.
+
+“This is one reader,” she says. “Opening one page. It’s a hundred and one queries.”
+
+It has been doing that since the day it was written.
+
+</Beat>
+
+<Beat show="tables" title="Facts in tables, joined by keys">
+
+Inkwell keeps its orders in a **relational database**. Data sits in tables. Each row has a <Term is="A column whose value names exactly one row in its table.">primary key</Term>, and other tables point at it with a <Term is="A column that holds the key of a row in another table.">foreign key</Term>. An order doesn’t copy the reader’s name. It stores the reader’s number.
+
+You ask questions in **SQL**. You say what you want, such as “the books in orders by reader 7”, and the database works out how to fetch it. Matching rows from two tables through their keys is called a **join**.
+
+PostgreSQL, MySQL, MariaDB, SQLite, Oracle and SQL Server all work this way.
+
+<Book id="ddia" ch={2}>
+
+Kleppmann compares this model with older ones, where a program had to walk from record to record along a fixed path. In the relational model, choosing the path is the database’s job. You can ask a new question without rewriting old code, and a new index can make an old query faster.
+
+</Book>
+
+</Beat>
+
+<Beat show="loop" title="The loop nobody saw">
+
+Theo’s code doesn’t look like 101 queries. It fetches 100 orders, then loops over them and reads `order.lines`. The library that turns rows into objects sees each `order.lines` and helpfully goes to fetch it.
+
+That is the **N+1 query problem**: one query for the list, then one more for each of its N items.
+
+<Book id="sql" ch="The Join Operation">
+
+Winand calls this a join you did by accident. The database can run the same nested loop itself, right next to the data. When your program runs it, each step pays for a trip across the network as well.
+
+</Book>
+
+</Beat>
+
+<Beat show="laptop" title="Why nobody noticed">
+
+On Theo’s laptop, the shop and the database are on one machine. A hundred trips cost almost nothing. In production there’s a network between them, and each query waits for the one before.
+
+<Callout title="The sum to do">
+Time on the network = number of queries × time for one trip.
+</Callout>
+
+The wait does a second kind of harm. A page holds a **database connection** until it’s finished, and there are only so many. During the sale, every connection was held by a page waiting for its next small answer. The database had time to spare and nobody could reach it.
+
+SQLite is the exception. It runs inside your program, so there’s no trip. Its own authors say 200 queries for a page is fine there, and too many for a database across a network.
+
+</Beat>
+
+<Beat show="batch" title="Ask once for all of them">
+
+There are two good ways out. The first is to fetch the 100 orders, then ask for the lines of **all** those orders in a single second query. The second is one join that returns everything together. It saves a trip, and repeats the order’s details on every line.
+
+Either one takes the page from 101 queries to 2 or fewer.
+
+<CodeTabs label="Two queries instead of 101" tabs={[{ name: 'SQL', lang: 'sql', code: SQL }, { name: 'TypeScript', lang: 'ts', code: TS }, { name: 'Python', lang: 'python', code: PY }]} />
+
+<Real name="Ruby on Rails" href="https://guides.rubyonrails.org/active_record_querying.html">
+
+The Rails guide shows ten books and their authors taking 11 queries. Adding one word, `includes`, brings it to 2. Rails also has a strict mode that raises an error when code tries to load related rows one at a time, so the mistake shows up in a test and not on sale day.
+
+</Real>
+
+</Beat>
+
+<Beat show="photo" title="Save the sum">
+
+Now Mara asks for a bestsellers panel on the same page. Counting copies across 50,000 sale lines takes 25 milliseconds. It’s one query, and 400 visits a second would need ten processors for that panel alone.
+
+A **materialized view** is a query whose result is stored like a table. Reading it is cheap. It’s also out of date from the moment it’s made, until something refreshes it. A plain view is different: it stores only the question, and does the work each time.
+
+For a bestseller list, 20 seconds late is fine. For “did my order go through?”, it isn’t. Decide this for each answer you save.
+
+</Beat>
+
+<Beat show="weigh" title="A good default, with a bill">
+
+A relational database lets you ask questions you hadn’t planned. It holds every program to the same rules, and it can make a group of changes all together or not at all. In return it wants a schema up front, and it’s hard to spread across many machines.
+
+Most shops should start here, and Inkwell stays. The page now asks three things: the orders, their lines, and the saved bestsellers. Priya adds a test that fails if it ever asks more.
+
+</Beat>

@@ -1,0 +1,111 @@
+---
+summary: Keep copies of a database, know how far behind they are, and lose nothing you promised to keep.
+level: Intermediate
+minutes: 40
+objectives:
+  - Choose how many machines must have a write before you say “saved”
+  - Let people see their own changes without giving up the followers
+  - Switch to a new primary and say exactly what was lost
+related: [sharding, cap-theorem, pacelc-theorem, disaster-recovery]
+sources:
+  - { title: 'PostgreSQL documentation: Log-shipping standby servers', url: 'https://www.postgresql.org/docs/current/warm-standby.html' }
+  - { title: 'GitHub: October 21 post-incident analysis', url: 'https://github.blog/news-insights/company-news/oct21-post-incident-analysis/' }
+  - { title: 'Shopify: Read consistency with database replicas', url: 'https://shopify.engineering/read-consistency-database-replicas' }
+---
+import Beat from '@/components/learning/Beat.astro'
+import Book from '@/components/learning/Book.astro'
+import Real from '@/components/learning/Real.astro'
+import Callout from '@/components/learning/Callout.astro'
+import Term from '@/components/learning/Term.astro'
+import CodeTabs from '@/components/learning/CodeTabs.astro'
+import { CONF, TS } from './code'
+
+<Beat show="gone" title="The review that vanished">
+
+A reader spends twenty minutes on a review of *Nine Small Rivers*. She presses Post. The page says “Saved”. She refreshes to admire it, and it isn’t there.
+
+She writes to Mara, who opens the page and sees the review perfectly well. By the time Theo looks, the reader can see it too.
+
+“Nothing’s wrong,” says Theo. Priya asks how many copies of the database there are. Three, since last month. “Then something is,” she says.
+
+</Beat>
+
+<Beat show="one" title="One writes, the others follow">
+
+**Replication** means keeping the same data on several machines. Inkwell does it to survive losing one, to answer more reads, and to have a copy near Rotterdam.
+
+The usual arrangement is one **primary** and several **followers**. (You’ll also see master and slave, or leader and replica.) Every write goes to the primary. It records each change in a log and sends the log on, and each follower replays it in the same order.
+
+Reads can go to any of them. So adding followers adds room for reads. It adds no room for writes, because every follower has to do every write too.
+
+</Beat>
+
+<Beat show="lag" title="A follower shows the past">
+
+The log takes time to arrive and time to replay. That delay is **replication lag**. It’s normally a fraction of a second. If a follower is busy, say with one of Mara’s reports, it can be many seconds.
+
+The reader’s review went to Leeds 1. Her refresh was answered by Leeds 2, which hadn’t heard yet.
+
+There’s a stranger version. She refreshes twice, and the second page comes from a copy that’s further behind. The review appears, then disappears. Sticking to one copy for a whole visit prevents that.
+
+<Book id="ddia" ch={5}>
+
+Kleppmann gives names to what people expect here. Seeing your own change is **read-your-writes**. Never seeing time run backwards is **monotonic reads**. A system that promises only “it’ll catch up eventually” gives you neither, so he advises asking what your page does when the lag grows to minutes.
+
+</Book>
+
+</Beat>
+
+<Beat show="wait" title="What does saved mean?">
+
+With **asynchronous** replication, the primary says “saved” at once and sends the log afterwards. Writes are fast, and followers can’t slow them down. If the primary dies in between, those writes are gone.
+
+With **synchronous** replication, the primary waits until a follower has the write too. Losing one machine then loses nothing that was saved. In return, each write takes the trip there and back, and if that follower is unreachable, writes stop.
+
+<Callout title="The sum to do">
+Writes at risk = writes per second × seconds of lag.
+</Callout>
+
+Many teams settle in the middle: wait for **any one** nearby follower, and let the distant ones trail.
+
+</Beat>
+
+<Beat show="over" title="When the primary dies">
+
+Something has to notice, choose a follower and point the shop at it. This is **failover**, and each part has a catch.
+
+Notice too slowly, and the shop can’t save anything meanwhile. Notice too quickly, and a two-second freeze sets off a switch nobody needed. Choose the follower with the longest log, or you lose more than you have to. And shut the old primary out for good, or it may come back and carry on taking writes. Two primaries is worse than none.
+
+<Real name="GitHub" href="https://github.blog/news-insights/company-news/oct21-post-incident-analysis/">
+
+In October 2018 a link between two of GitHub’s sites dropped for 43 seconds. Their tooling promoted databases on the other coast. The old side held a few seconds of writes that had never been sent, and the new side was already taking its own, so neither could simply be dropped. Putting it right took more than 24 hours of reduced service.
+
+</Real>
+
+<Book id="sre" ch={26}>
+
+Google’s engineers warn against treating copies as backups. A follower faithfully copies a mistaken delete within a second. You still need backups that a slip of the hand can’t reach.
+
+</Book>
+
+</Beat>
+
+<Beat show="own" title="Show me what I wrote">
+
+Sending all reads to the primary would fix the review, and waste the followers. A gentler rule is to read from the primary for a few seconds after someone writes. That works until the lag is longer than the few seconds.
+
+A stricter rule follows the log. When you write, note its position. When you read, use a follower that has reached that position, or fall back to the primary.
+
+<CodeTabs label="Safe writes, and reading your own" tabs={[{ name: 'PostgreSQL', lang: 'ini', code: CONF }, { name: 'TypeScript', lang: 'ts', code: TS }]} />
+
+</Beat>
+
+<Beat show="two" title="Two primaries, and what Inkwell does">
+
+You can also have **two or more primaries**, each accepting writes and sending them to the other. Every site writes quickly and keeps working when the link is down. But two people can now change the same thing at once. Something must settle it: the later one wins, the two are merged, or a person decides. Whichever you pick, someone’s change may be dropped.
+
+Inkwell stays with one primary. Priya sets it to wait for one other machine in Leeds. The review page follows the log. Mara’s reports get a follower to themselves.
+
+The reader’s next review is about replication, and she gives it three stars.
+
+</Beat>
