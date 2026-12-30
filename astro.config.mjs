@@ -12,7 +12,6 @@ const figures = {
 export default defineConfig({
   // GitHub Pages serves the site from /<repo>. Everywhere else it is at the root.
   base: process.env.BASE_PATH || '/',
-  build: { format: 'file' },
   integrations: [react(), mdx()],
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
   markdown: { shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, defaultColor: false } },
